@@ -16,7 +16,7 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BINARY = ROOT / "target" / "release" / "swiftsub.exe"
+BINARY = ROOT / "dist" / "publish" / "win-x64" / "swiftsub.exe"
 CAPTURE_PS1 = ROOT / "scripts" / "capture-window.ps1"
 OUT_DIR = ROOT / "docs" / "assets"
 
@@ -295,16 +295,16 @@ def capture_one(args, out_rel):
 
 def main():
     if not BINARY.is_file():
-        print(f"Release binary not found: {BINARY}", file=sys.stderr)
-        print("Build it first: .\\scripts\\cargo-msvc.bat build --release --locked -p swiftsub-app", file=sys.stderr)
+        print(f"Published binary not found: {BINARY}", file=sys.stderr)
+        print("Build it first: powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\publish-winui.ps1 -SkipInstaller", file=sys.stderr)
         sys.exit(1)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     jobs = [
         (["--page=generator"], r"docs\assets\preview-generator.png"),
         (["--page=configs"], r"docs\assets\preview-configs.png"),
-        (["--open-template=AI 服务"], r"docs\assets\preview-templates.png"),
-        (["--settings-tab=data"], r"docs\assets\preview-settings.png"),
+        (["--settings-tab=templates"], r"docs\assets\preview-templates.png"),
+        (["--settings-tab=app"], r"docs\assets\preview-settings.png"),
     ]
     hashes = {}
     for args, out_rel in jobs:

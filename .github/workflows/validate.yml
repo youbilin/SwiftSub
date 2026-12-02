@@ -43,7 +43,7 @@ jobs:
       - name: Rust Clippy
         run: scripts/cargo-msvc.bat clippy --workspace --all-targets --locked -- -D warnings
 
-      - name: Rust Workspace Tests (core, fetch, store, server, engine, ffi, app)
+      - name: Rust Workspace Tests (core, fetch, store, server, engine, ffi)
         run: scripts/cargo-msvc.bat test --workspace --locked
 
       - name: Generate and measure 100-node presets
