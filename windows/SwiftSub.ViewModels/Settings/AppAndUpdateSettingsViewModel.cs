@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -114,6 +115,15 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
         _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
 
         _shell.EngineEventDispatched += OnEngineEventDispatched;
+        _shell.PropertyChanged += OnShellPropertyChanged;
+    }
+
+    private void OnShellPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainShellViewModel.ThemeMode) && ThemeMode != _shell.ThemeMode)
+        {
+            ThemeMode = _shell.ThemeMode;
+        }
     }
 
     public void Load()
@@ -144,11 +154,7 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
         }
 
         var list = _engine.ListSavedConfigs();
-        SavedConfigs.Clear();
-        foreach (var item in list)
-        {
-            SavedConfigs.Add(item);
-        }
+        CollectionSync.ReconcileByKey(SavedConfigs, list, c => c.Id, StringComparer.Ordinal);
     }
 
     // -------------------------------------------------------------------------
@@ -475,11 +481,7 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
         ActiveLanHost = st.ActiveLanHost;
         ServerError = st.Error;
 
-        LanInterfaces.Clear();
-        foreach (var iface in st.LanInterfaces)
-        {
-            LanInterfaces.Add(iface);
-        }
+        CollectionSync.ReconcileByKey(LanInterfaces, st.LanInterfaces, i => $"{i.Name}|{i.Ip}", StringComparer.Ordinal);
 
         var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "swiftsub.exe");
         FirewallCommand = _engine.BuildLanFirewallCommand(exePath, st.Port > 0 ? st.Port : (ushort)7899);
@@ -497,6 +499,7 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
 
         _disposed = true;
         _shell.EngineEventDispatched -= OnEngineEventDispatched;
+        _shell.PropertyChanged -= OnShellPropertyChanged;
     }
 
     private void OnEngineEventDispatched(object? sender, EngineEvent ev)
@@ -505,11 +508,7 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
         {
             case EngineEvent.LanInterfacesUpdated lan:
                 IsRefreshingLan = lan.Refreshing;
-                LanInterfaces.Clear();
-                foreach (var iface in lan.Interfaces)
-                {
-                    LanInterfaces.Add(iface);
-                }
+                CollectionSync.ReconcileByKey(LanInterfaces, lan.Interfaces, i => $"{i.Name}|{i.Ip}", StringComparer.Ordinal);
                 break;
 
             case EngineEvent.UpdateCheckFinished update:

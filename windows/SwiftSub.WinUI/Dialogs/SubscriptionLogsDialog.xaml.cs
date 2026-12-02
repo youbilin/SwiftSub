@@ -40,16 +40,28 @@ public sealed partial class SubscriptionLogsDialog : ContentDialog
         }
 
         LogsListView.Items.Clear();
-        foreach (var log in snap.Logs)
+        if (snap.Logs.Count == 0)
         {
-            var status = log.Ok ? "成功" : "失败";
             LogsListView.Items.Add(new TextBlock
             {
-                Text = $"[{UiFormat.FormatTimestamp(log.CreatedAt)}] {status} · {log.Message ?? "—"}",
-                FontFamily = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"],
-                FontSize = 11,
-                TextWrapping = TextWrapping.Wrap,
+                Text = "暂无刷新日志",
+                FontSize = 12,
+                Opacity = 0.65,
             });
+        }
+        else
+        {
+            foreach (var log in snap.Logs)
+            {
+                var status = log.Ok ? "成功" : "失败";
+                LogsListView.Items.Add(new TextBlock
+                {
+                    Text = $"[{UiFormat.FormatTimestamp(log.CreatedAt)}] {status} · {log.Message ?? "—"}",
+                    FontFamily = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"],
+                    FontSize = 11,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
         }
     }
 
@@ -92,11 +104,29 @@ public sealed partial class SubscriptionLogsDialog : ContentDialog
             Content = "删除",
             Margin = new Thickness(6, 0, 0, 0),
         };
-        delBtn.Click += (_, _) =>
+        var confirmFlyout = new Flyout();
+        var confirmPanel = new StackPanel { Spacing = 8, MaxWidth = 260 };
+        confirmPanel.Children.Add(new TextBlock
         {
+            Text = $"确认删除订阅源「{sub.Name}」？其关联节点也会一并移除。",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+        });
+        var confirmDeleteBtn = new Button
+        {
+            Content = "确认删除",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+        };
+        confirmDeleteBtn.Click += (_, _) =>
+        {
+            confirmFlyout.Hide();
             _viewModel.DeleteSubscription(sub.Id);
             Reload();
         };
+        confirmPanel.Children.Add(confirmDeleteBtn);
+        confirmFlyout.Content = confirmPanel;
+        delBtn.Flyout = confirmFlyout;
         Grid.SetColumn(delBtn, 2);
         header.Children.Add(delBtn);
 
@@ -128,14 +158,14 @@ public sealed partial class SubscriptionLogsDialog : ContentDialog
             {
                 Text = $"最近错误：{sub.LastError}",
                 FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["SwiftDangerBrush"],
+                Foreground = ThemeHelper.GetBrush(this, "SwiftDangerBrush"),
                 TextWrapping = TextWrapping.Wrap,
             });
         }
 
         return new Border
         {
-            BorderBrush = (Brush)Application.Current.Resources["SwiftBorderSubtleBrush"],
+            BorderBrush = ThemeHelper.GetBrush(this, "SwiftBorderSubtleBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10, 8, 10, 8),

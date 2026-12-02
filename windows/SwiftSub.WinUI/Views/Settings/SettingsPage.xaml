@@ -3,7 +3,8 @@
     x:Class="SwiftSub.WinUI.Views.Settings.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:settings="using:SwiftSub.WinUI.Views.Settings">
+    xmlns:settings="using:SwiftSub.WinUI.Views.Settings"
+    NavigationCacheMode="Required">
 
     <Grid RowDefinitions="Auto,*" Padding="16,12,16,16" RowSpacing="12">
         <!-- 4-Tab Settings Top Bar -->

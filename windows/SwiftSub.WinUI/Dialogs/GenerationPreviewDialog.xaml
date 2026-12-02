@@ -13,6 +13,13 @@
     <StackPanel Width="620" Spacing="10">
         <TextBlock x:Name="StatsText" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
 
+        <InfoBar
+            x:Name="WarningsBar"
+            Severity="Warning"
+            IsClosable="False"
+            IsOpen="False"
+            Title="生成提醒" />
+
         <StackPanel Orientation="Horizontal" Spacing="6">
             <ToggleButton x:Name="YamlTabBtn" Content="完整 YAML" IsChecked="True" Click="YamlTab_Click" />
             <ToggleButton x:Name="TraceTabBtn" Content="生成诊断 (JSON)" Click="TraceTab_Click" />

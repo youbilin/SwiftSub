@@ -97,7 +97,9 @@ try {
         $NeedsWrite = $true
         if (Test-Path $GeneratedTarget) {
             $OldContent = [System.IO.File]::ReadAllText($GeneratedTarget)
-            if ($OldContent -ceq $NewContent) {
+            $OldNormalized = $OldContent.Replace("`r`n", "`n")
+            $NewNormalized = $NewContent.Replace("`r`n", "`n")
+            if ($OldNormalized -ceq $NewNormalized) {
                 $NeedsWrite = $false
             }
             elseif ($CheckDrift) {

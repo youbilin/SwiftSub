@@ -9,7 +9,7 @@
 
     <Grid RowDefinitions="Auto,Auto,*" Padding="16,12,16,16" RowSpacing="10">
 
-        <!-- Top Editor Toolbar -->
+        <!-- Top Editor Toolbar (Cleanly fits 1024px+ with secondary tools in "更多") -->
         <Border
             Grid.Row="0"
             Background="{ThemeResource SwiftSurfaceCardBrush}"
@@ -33,68 +33,121 @@
                     Grid.Column="1"
                     Text="{x:Bind ViewModel.Name, Mode=OneWay}"
                     LostFocus="ConfigNameBox_LostFocus"
+                    PreviewKeyDown="ConfigNameBox_PreviewKeyDown"
                     PlaceholderText="配置名称" />
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock
-                        Text="{x:Bind ViewModel.StatusSummary, Mode=OneWay}"
-                        FontSize="12"
-                        Foreground="{ThemeResource SwiftTextMutedBrush}"
-                        VerticalAlignment="Center" />
+                    <Border
+                        Background="{ThemeResource SwiftSurfaceInsetBrush}"
+                        CornerRadius="10"
+                        Padding="8,3"
+                        VerticalAlignment="Center">
+                        <TextBlock
+                            Text="{x:Bind ViewModel.StatusSummary, Mode=OneWay}"
+                            FontSize="11"
+                            Foreground="{ThemeResource SwiftTextMutedBrush}"
+                            VerticalAlignment="Center" />
+                    </Border>
 
                     <Button
                         Style="{StaticResource SwiftIconButtonStyle}"
                         IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}"
                         Command="{x:Bind ViewModel.UndoCommand}"
-                        ToolTipService.ToolTip="撤销 (Ctrl+Z)">
+                        ToolTipService.ToolTip="撤销 (Ctrl+Z)"
+                        AutomationProperties.Name="撤销">
                         <FontIcon Glyph="&#xE7A7;" FontSize="13" />
                     </Button>
                     <Button
                         Style="{StaticResource SwiftIconButtonStyle}"
                         IsEnabled="{x:Bind ViewModel.CanRedo, Mode=OneWay}"
                         Command="{x:Bind ViewModel.RedoCommand}"
-                        ToolTipService.ToolTip="重做 (Ctrl+Y)">
+                        ToolTipService.ToolTip="重做 (Ctrl+Y)"
+                        AutomationProperties.Name="重做">
                         <FontIcon Glyph="&#xE7A6;" FontSize="13" />
-                    </Button>
-                    <Button
-                        Style="{StaticResource SwiftIconButtonStyle}"
-                        Click="HistoryButton_Click"
-                        ToolTipService.ToolTip="历史版本与回滚">
-                        <FontIcon Glyph="&#xE81C;" FontSize="13" />
-                    </Button>
-                    <Button
-                        Style="{StaticResource SwiftIconButtonStyle}"
-                        Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasLocalUrl), Mode=OneWay}"
-                        Command="{x:Bind ViewModel.CopyLocalUrlCommand}"
-                        ToolTipService.ToolTip="复制本机订阅地址">
-                        <FontIcon Glyph="&#xE71B;" FontSize="13" />
-                    </Button>
-                    <Button
-                        Style="{StaticResource SwiftIconButtonStyle}"
-                        Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasLanUrl), Mode=OneWay}"
-                        Click="ShowLanQr_Click"
-                        ToolTipService.ToolTip="局域网二维码">
-                        <FontIcon Glyph="&#xED14;" FontSize="13" />
                     </Button>
                 </StackPanel>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Button Content="导出 sing-box" Click="ExportSingbox_Click" />
                     <Button
-                        Content="内核校验"
-                        IsEnabled="{x:Bind h:UiFormat.Not(ViewModel.IsCheckingMihomo), Mode=OneWay}"
-                        Command="{x:Bind ViewModel.RunMihomoCheckCommand}" />
-                    <Button Content="完整 YAML" Click="EditRawYaml_Click" />
-                    <Button Content="存为副本" Click="SaveCopy_Click" />
-                    <Button
-                        Content="保存"
                         Style="{StaticResource AccentButtonStyle}"
                         IsEnabled="{x:Bind h:UiFormat.Not(ViewModel.IsSaving), Mode=OneWay}"
-                        Command="{x:Bind ViewModel.SaveCurrentCommand}" />
+                        Click="SaveCurrentButton_Click"
+                        ToolTipService.ToolTip="保存当前配置 (Ctrl+S)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE74E;" FontSize="13" />
+                            <TextBlock Text="保存" />
+                        </StackPanel>
+                    </Button>
+
                     <Button
-                        Content="导入到 Clash"
                         IsEnabled="{x:Bind h:UiFormat.Not(ViewModel.IsImportingToClash), Mode=OneWay}"
-                        Command="{x:Bind ViewModel.ImportToClashCommand}" />
+                        Command="{x:Bind ViewModel.ImportToClashCommand}"
+                        ToolTipService.ToolTip="唤起 Clash Verge 导入该配置">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ProgressRing
+                                Width="14"
+                                Height="14"
+                                IsActive="{x:Bind ViewModel.IsImportingToClash, Mode=OneWay}"
+                                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.IsImportingToClash), Mode=OneWay}" />
+                            <FontIcon
+                                Glyph="&#xE8A7;"
+                                FontSize="13"
+                                Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.IsImportingToClash), Mode=OneWay}" />
+                            <TextBlock Text="导入到 Clash" />
+                        </StackPanel>
+                    </Button>
+
+                    <DropDownButton Content="更多" AutomationProperties.Name="更多配置操作">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyoutItem Text="编辑完整 YAML…" Click="EditRawYaml_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE943;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="存为副本…" Click="SaveCopy_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE792;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem
+                                    Text="Mihomo 内核校验"
+                                    IsEnabled="{x:Bind h:UiFormat.Not(ViewModel.IsCheckingMihomo), Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.RunMihomoCheckCommand}">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE9D5;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="导出 sing-box JSON…" Click="ExportSingbox_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xEDE1;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="历史版本与回滚…" Click="HistoryButton_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE81C;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem
+                                    Text="复制本机订阅地址"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasLocalUrl), Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.CopyLocalUrlCommand}">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE71B;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem
+                                    Text="局域网订阅二维码…"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasLanUrl), Mode=OneWay}"
+                                    Click="ShowLanQr_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xED14;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
                 </StackPanel>
             </Grid>
         </Border>
@@ -130,12 +183,14 @@
                 Severity="{x:Bind h:UiFormat.MihomoSeverity(ViewModel.MihomoCheckOk), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.HasMihomoResult, Mode=OneWay}"
                 Title="Mihomo 内核校验"
-                Message="{x:Bind ViewModel.MihomoCheckSummary, Mode=OneWay}" />
+                Message="{x:Bind ViewModel.MihomoCheckSummary, Mode=OneWay}"
+                Closed="MihomoInfoBar_Closed" />
 
             <InfoBar
                 Severity="Error"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Closed="ErrorInfoBar_Closed" />
         </StackPanel>
 
         <!-- Split Visual Editor: Left Nodes / Right Groups + Rules + Basic Settings -->
@@ -183,8 +238,9 @@
                     <Border Grid.Row="1" Padding="10,8,10,4">
                         <TextBox
                             x:Name="SavedNodeSearchBox"
-                            PlaceholderText="筛选节点名称、协议或服务器… (Ctrl+F)"
+                            PlaceholderText="筛选节点名称、协议或服务器… (Ctrl+F / Esc 清除)"
                             Text="{x:Bind ViewModel.NodeSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            PreviewKeyDown="SavedNodeSearchBox_PreviewKeyDown"
                             FontSize="12" />
                     </Border>
 
@@ -213,7 +269,7 @@
                                     Padding="8,6">
                                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
                                         <StackPanel Grid.Column="0" Spacing="2">
-                                            <TextBlock Text="{x:Bind Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{x:Bind Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
                                             <TextBlock Text="{x:Bind Protocol}" FontSize="11" Foreground="{ThemeResource SwiftTextMutedBrush}" />
                                         </StackPanel>
                                         <Button
@@ -303,14 +359,15 @@
 
                     <ScrollViewer Grid.Row="1" Padding="14">
                         <StackPanel Spacing="12">
-                            <!-- Tab 1: Groups -->
+                            <!-- Tab 1: Groups (Inline Accordion Cards) -->
                             <StackPanel
                                 Spacing="10"
                                 Visibility="{x:Bind h:UiFormat.VisibleIfSavedTab(ViewModel.ActiveTab, cfg:SavedEditorTab.Groups), Mode=OneWay}">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <TextBox
                                         Grid.Column="0"
-                                        PlaceholderText="输入新策略组名称…"
+                                        PlaceholderText="输入新策略组名称… (按 Enter 创建)"
+                                        PreviewKeyDown="NewGroupName_PreviewKeyDown"
                                         Text="{x:Bind ViewModel.NewGroupName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                     <Button
                                         Grid.Column="1"
@@ -319,85 +376,7 @@
                                         Command="{x:Bind ViewModel.AddGroupCommand}" />
                                 </Grid>
 
-                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}">
-                                    <ItemsRepeater.Layout>
-                                        <StackLayout Spacing="8" />
-                                    </ItemsRepeater.Layout>
-                                    <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate x:DataType="models:SavedDocGroup">
-                                            <Border
-                                                Background="{ThemeResource SwiftSurfaceInsetBrush}"
-                                                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="8"
-                                                Padding="12,10">
-                                                <StackPanel Spacing="8">
-                                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
-                                                        <StackPanel Grid.Column="0" Spacing="2">
-                                                            <TextBlock Text="{x:Bind Name}" FontSize="14" FontWeight="SemiBold" />
-                                                            <TextBlock Text="{x:Bind Kind}" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                                        </StackPanel>
-                                                        <Button
-                                                            Grid.Column="1"
-                                                            Content="管理成员"
-                                                            Tag="{x:Bind Name}"
-                                                            Click="ToggleExpandSavedGroup_Click" />
-                                                        <Button
-                                                            Grid.Column="2"
-                                                            Style="{StaticResource SwiftIconButtonStyle}"
-                                                            Tag="{x:Bind Name}"
-                                                            Click="DeleteSavedGroup_Click"
-                                                            ToolTipService.ToolTip="删除策略组">
-                                                            <FontIcon Glyph="&#xE74D;" FontSize="13" Foreground="{ThemeResource SwiftDangerBrush}" />
-                                                        </Button>
-                                                        <ToggleSwitch
-                                                            Grid.Column="3"
-                                                            MinWidth="0"
-                                                            OnContent=""
-                                                            OffContent=""
-                                                            Margin="0,0,-8,0"
-                                                            IsOn="{x:Bind Enabled}"
-                                                            Tag="{x:Bind Name}"
-                                                            Toggled="SavedGroupEnabled_Toggled" />
-                                                    </Grid>
-
-                                                    <ItemsRepeater ItemsSource="{x:Bind Members}">
-                                                        <ItemsRepeater.Layout>
-                                                            <StackLayout Orientation="Horizontal" Spacing="4" />
-                                                        </ItemsRepeater.Layout>
-                                                        <ItemsRepeater.ItemTemplate>
-                                                            <DataTemplate x:DataType="x:String">
-                                                                <Border
-                                                                    Background="{ThemeResource SwiftSurfaceCardBrush}"
-                                                                    BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-                                                                    BorderThickness="1"
-                                                                    CornerRadius="4"
-                                                                    Padding="6,2">
-                                                                    <TextBlock Text="{x:Bind}" FontSize="11" />
-                                                                </Border>
-                                                            </DataTemplate>
-                                                        </ItemsRepeater.ItemTemplate>
-                                                    </ItemsRepeater>
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsRepeater.ItemTemplate>
-                                </ItemsRepeater>
-
-                                <!-- Member Picker for Selected Group -->
-                                <Border
-                                    x:Name="GroupMemberEditorBorder"
-                                    Visibility="Collapsed"
-                                    Background="{ThemeResource SwiftSurfaceInsetBrush}"
-                                    BorderBrush="{ThemeResource SwiftBorderExpandedBrush}"
-                                    BorderThickness="1.5"
-                                    CornerRadius="8"
-                                    Padding="12">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock x:Name="EditingGroupTitle" FontWeight="SemiBold" FontSize="13" />
-                                        <ListView x:Name="SavedGroupMembersListView" MaxHeight="220" SelectionMode="None" />
-                                    </StackPanel>
-                                </Border>
+                                <StackPanel x:Name="SavedGroupsHost" Spacing="8" />
                             </StackPanel>
 
                             <!-- Tab 2: Rules -->
@@ -405,10 +384,20 @@
                                 Spacing="8"
                                 Visibility="{x:Bind h:UiFormat.VisibleIfSavedTab(ViewModel.ActiveTab, cfg:SavedEditorTab.Rules), Mode=OneWay}">
                                 <TextBlock Text="已启用规则" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                <ListView x:Name="ActiveRulesListView" MaxHeight="380" SelectionMode="None" />
+                                <ListView
+                                    x:Name="ActiveRulesListView"
+                                    MaxHeight="380"
+                                    SelectionMode="None" />
 
-                                <TextBlock Text="已停用规则" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                <ListView x:Name="DisabledRulesListView" MaxHeight="180" SelectionMode="None" />
+                                <TextBlock
+                                    x:Name="DisabledRulesHeader"
+                                    Text="已停用规则"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                                <ListView
+                                    x:Name="DisabledRulesListView"
+                                    MaxHeight="180"
+                                    SelectionMode="None" />
                             </StackPanel>
 
                             <!-- Tab 3: Basic YAML Settings -->
@@ -421,14 +410,26 @@
                                     Header="混合端口 (mixed-port)"
                                     FontFamily="{StaticResource SwiftMonoFontFamily}"
                                     Text="{x:Bind ViewModel.MixedPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBox
-                                    Header="运行模式 (mode: rule / global / direct)"
-                                    FontFamily="{StaticResource SwiftMonoFontFamily}"
-                                    Text="{x:Bind ViewModel.Mode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBox
-                                    Header="日志级别 (log-level: info / warning / error / debug / silent)"
-                                    FontFamily="{StaticResource SwiftMonoFontFamily}"
-                                    Text="{x:Bind ViewModel.LogLevel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <ComboBox
+                                    x:Name="ModeComboBox"
+                                    Header="运行模式 (mode)"
+                                    HorizontalAlignment="Stretch"
+                                    SelectionChanged="ModeComboBox_SelectionChanged">
+                                    <ComboBoxItem Content="rule（按规则分流）" Tag="rule" />
+                                    <ComboBoxItem Content="global（全局代理）" Tag="global" />
+                                    <ComboBoxItem Content="direct（全局直连）" Tag="direct" />
+                                </ComboBox>
+                                <ComboBox
+                                    x:Name="LogLevelComboBox"
+                                    Header="日志级别 (log-level)"
+                                    HorizontalAlignment="Stretch"
+                                    SelectionChanged="LogLevelComboBox_SelectionChanged">
+                                    <ComboBoxItem Content="info（信息）" Tag="info" />
+                                    <ComboBoxItem Content="warning（警告）" Tag="warning" />
+                                    <ComboBoxItem Content="error（错误）" Tag="error" />
+                                    <ComboBoxItem Content="debug（调试）" Tag="debug" />
+                                    <ComboBoxItem Content="silent（静默）" Tag="silent" />
+                                </ComboBox>
                                 <ToggleSwitch
                                     Header="允许局域网连接 (allow-lan)"
                                     IsOn="{x:Bind ViewModel.AllowLan, Mode=TwoWay}" />

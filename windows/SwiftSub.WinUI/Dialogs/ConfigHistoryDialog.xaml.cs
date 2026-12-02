@@ -65,7 +65,7 @@ public sealed partial class ConfigHistoryDialog : ContentDialog
 
             RevisionsListView.Items.Add(new Border
             {
-                BorderBrush = (Brush)Application.Current.Resources["SwiftBorderSubtleBrush"],
+                BorderBrush = ThemeHelper.GetBrush(this, "SwiftBorderSubtleBrush"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(10, 8, 10, 8),

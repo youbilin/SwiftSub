@@ -95,163 +95,242 @@
                 </Grid>
             </Border>
 
-            <!-- Conditional Search Input (> 10 nodes or non-empty) -->
+            <!-- Conditional Search Input (> 10 nodes, non-empty, or Ctrl+F) -->
             <Border
+                x:Name="NodeSearchBorder"
                 Grid.Row="1"
                 Padding="10,8,10,4"
                 Visibility="{x:Bind h:UiFormat.Visible(ViewModel.ShowNodeSearch), Mode=OneWay}">
                 <TextBox
                     x:Name="NodeSearchBox"
-                    PlaceholderText="搜索节点、地区、协议或来源… (Ctrl+F)"
+                    PlaceholderText="搜索节点、地区、协议或来源… (Ctrl+F / Esc 清除)"
                     Text="{x:Bind ViewModel.NodeSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    PreviewKeyDown="NodeSearchBox_PreviewKeyDown"
                     FontFamily="{StaticResource SwiftUiFontFamily}"
                     FontSize="12"
                     AutomationProperties.Name="搜索节点" />
             </Border>
 
-            <!-- Virtualized Drag-Reorderable Nodes List -->
-            <ListView
-                x:Name="NodesListView"
-                Grid.Row="2"
-                Padding="6,4"
-                ItemsSource="{x:Bind ViewModel.Nodes, Mode=OneWay}"
-                SelectionMode="None"
-                CanReorderItems="True"
-                AllowDrop="True"
-                DragItemsStarting="NodesListView_DragItemsStarting"
-                DragItemsCompleted="NodesListView_DragItemsCompleted">
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="2" />
-                        <Setter Property="MinHeight" Value="42" />
-                    </Style>
-                </ListView.ItemContainerStyle>
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="gen:NodeRowItemViewModel">
-                        <Border
-                            Background="Transparent"
-                            BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="7"
-                            Padding="6,5"
-                            PointerEntered="NodeRow_PointerEntered"
-                            PointerExited="NodeRow_PointerExited">
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
-                                <!-- Drag grip -->
-                                <FontIcon
-                                    Grid.Column="0"
-                                    Glyph="&#xE76F;"
-                                    FontSize="11"
-                                    Foreground="{ThemeResource SwiftTextMutedBrush}"
-                                    Opacity="0.6"
-                                    VerticalAlignment="Center" />
-
-                                <!-- Name, Protocol Badge, Warning, Subtitle -->
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
-                                        <TextBlock
-                                            Grid.Column="0"
-                                            Text="{x:Bind Name}"
-                                            FontFamily="{StaticResource SwiftUiFontFamily}"
-                                            FontSize="13"
-                                            FontWeight="SemiBold"
-                                            Foreground="{ThemeResource SwiftTextPrimaryBrush}"
-                                            TextTrimming="CharacterEllipsis"
-                                            ToolTipService.ToolTip="{x:Bind Name}" />
-
-                                        <Border
-                                            Grid.Column="1"
-                                            Background="{ThemeResource SwiftBrandAccentSoftBrush}"
-                                            CornerRadius="4"
-                                            Padding="5,1"
-                                            VerticalAlignment="Center">
-                                            <TextBlock
-                                                Text="{x:Bind ProtocolBadge}"
-                                                FontFamily="{StaticResource SwiftMonoFontFamily}"
-                                                FontSize="10"
-                                                FontWeight="SemiBold"
-                                                Foreground="{ThemeResource SwiftBrandAccentBrush}" />
-                                        </Border>
-
-                                        <FontIcon
-                                            Grid.Column="2"
-                                            Glyph="&#xE7BA;"
-                                            FontSize="12"
-                                            Foreground="{ThemeResource SwiftWarningBrush}"
-                                            Visibility="{x:Bind h:UiFormat.Visible(HasWarning)}"
-                                            ToolTipService.ToolTip="{x:Bind WarningSummary}" />
-                                    </Grid>
-
-                                    <TextBlock
-                                        Text="{x:Bind Subtitle}"
-                                        FontFamily="{StaticResource SwiftUiFontFamily}"
+            <!-- Virtualized Drag-Reorderable Nodes List + Empty State -->
+            <Grid Grid.Row="2">
+                <ListView
+                    x:Name="NodesListView"
+                    Padding="6,4"
+                    ItemsSource="{x:Bind ViewModel.Nodes, Mode=OneWay}"
+                    SelectionMode="None"
+                    CanReorderItems="True"
+                    AllowDrop="True"
+                    DragItemsStarting="NodesListView_DragItemsStarting"
+                    DragItemsCompleted="NodesListView_DragItemsCompleted">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="2" />
+                            <Setter Property="MinHeight" Value="42" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="gen:NodeRowItemViewModel">
+                            <Border
+                                Background="Transparent"
+                                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="6,5"
+                                PointerEntered="NodeRow_PointerEntered"
+                                PointerExited="NodeRow_PointerExited">
+                                <Border.ContextFlyout>
+                                    <MenuFlyout>
+                                        <MenuFlyoutItem
+                                            Text="编辑节点"
+                                            Tag="{x:Bind Key}"
+                                            Click="NodeEdit_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE70F;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem
+                                            Text="分享链接与二维码"
+                                            Tag="{x:Bind Key}"
+                                            Visibility="{x:Bind h:UiFormat.Collapsed(IsChain)}"
+                                            Click="NodeShareQr_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xED14;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem
+                                            Text="删除节点"
+                                            Tag="{x:Bind Key}"
+                                            Click="NodeDelete_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE74D;" Foreground="{ThemeResource SwiftDangerBrush}" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </Border.ContextFlyout>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                    <!-- Drag grip -->
+                                    <FontIcon
+                                        Grid.Column="0"
+                                        Glyph="&#xE76F;"
                                         FontSize="11"
                                         Foreground="{ThemeResource SwiftTextMutedBrush}"
-                                        TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                        Opacity="0.6"
+                                        VerticalAlignment="Center" />
 
-                                <!-- Hover Action Bar (QR / Edit / Delete) -->
-                                <StackPanel
-                                    x:Name="HoverActions"
-                                    Grid.Column="2"
-                                    Orientation="Horizontal"
-                                    Spacing="2"
-                                    Opacity="0"
-                                    VerticalAlignment="Center">
-                                    <Button
-                                        Style="{StaticResource SwiftIconButtonStyle}"
-                                        MinWidth="26"
-                                        MinHeight="26"
-                                        Padding="4"
-                                        Tag="{x:Bind Key}"
-                                        Visibility="{x:Bind h:UiFormat.Collapsed(IsChain)}"
-                                        Click="NodeShareQr_Click"
-                                        ToolTipService.ToolTip="分享链接与二维码"
-                                        AutomationProperties.Name="节点分享与二维码">
-                                        <FontIcon Glyph="&#xED14;" FontSize="12" />
-                                    </Button>
-                                    <Button
-                                        Style="{StaticResource SwiftIconButtonStyle}"
-                                        MinWidth="26"
-                                        MinHeight="26"
-                                        Padding="4"
-                                        Tag="{x:Bind Key}"
-                                        Click="NodeEdit_Click"
-                                        ToolTipService.ToolTip="编辑节点"
-                                        AutomationProperties.Name="编辑节点">
-                                        <FontIcon Glyph="&#xE70F;" FontSize="12" />
-                                    </Button>
-                                    <Button
-                                        Style="{StaticResource SwiftIconButtonStyle}"
-                                        MinWidth="26"
-                                        MinHeight="26"
-                                        Padding="4"
-                                        Tag="{x:Bind Key}"
-                                        Click="NodeDelete_Click"
-                                        ToolTipService.ToolTip="删除节点"
-                                        AutomationProperties.Name="删除节点">
-                                        <FontIcon Glyph="&#xE74D;" FontSize="12" Foreground="{ThemeResource SwiftDangerBrush}" />
-                                    </Button>
-                                </StackPanel>
+                                    <!-- Full-width Name / Badge / Subtitle with Floating Hover Action Pill -->
+                                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                                                <TextBlock
+                                                    Grid.Column="0"
+                                                    Text="{x:Bind Name, Mode=OneWay}"
+                                                    FontFamily="{StaticResource SwiftUiFontFamily}"
+                                                    FontSize="13"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{ThemeResource SwiftTextPrimaryBrush}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}" />
 
-                                <!-- Compact Enable Toggle -->
-                                <ToggleSwitch
-                                    Grid.Column="3"
-                                    MinWidth="0"
-                                    OnContent=""
-                                    OffContent=""
-                                    Padding="0"
-                                    Margin="2,0,-6,0"
-                                    IsOn="{x:Bind Enabled, Mode=OneWay}"
-                                    Tag="{x:Bind Key}"
-                                    Toggled="NodeEnabledToggle_Toggled"
-                                    AutomationProperties.Name="启用或停用节点" />
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
+                                                <Border
+                                                    Grid.Column="1"
+                                                    Background="{ThemeResource SwiftBrandAccentSoftBrush}"
+                                                    CornerRadius="4"
+                                                    Padding="5,1"
+                                                    VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        Text="{x:Bind ProtocolBadge, Mode=OneWay}"
+                                                        FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                                        FontSize="10"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{ThemeResource SwiftBrandAccentBrush}" />
+                                                </Border>
+
+                                                <FontIcon
+                                                    Grid.Column="2"
+                                                    Glyph="&#xE7BA;"
+                                                    FontSize="12"
+                                                    Foreground="{ThemeResource SwiftWarningBrush}"
+                                                    Visibility="{x:Bind h:UiFormat.Visible(HasWarning), Mode=OneWay}"
+                                                    ToolTipService.ToolTip="{x:Bind WarningSummary, Mode=OneWay}" />
+                                            </Grid>
+
+                                            <TextBlock
+                                                Text="{x:Bind Subtitle, Mode=OneWay}"
+                                                FontFamily="{StaticResource SwiftUiFontFamily}"
+                                                FontSize="11"
+                                                Foreground="{ThemeResource SwiftTextMutedBrush}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+
+                                        <!-- Floating Hover Action Pill (Collapsed & non-hit-testable when idle) -->
+                                        <Border
+                                            x:Name="HoverActions"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource SwiftSurfaceCardBrush}"
+                                            BorderBrush="{ThemeResource SwiftBorderItemBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="2"
+                                            Visibility="Collapsed"
+                                            IsHitTestVisible="False">
+                                            <StackPanel Orientation="Horizontal" Spacing="1">
+                                                <Button
+                                                    Style="{StaticResource SwiftIconButtonStyle}"
+                                                    MinWidth="26"
+                                                    MinHeight="26"
+                                                    Padding="4"
+                                                    Tag="{x:Bind Key}"
+                                                    Visibility="{x:Bind h:UiFormat.Collapsed(IsChain)}"
+                                                    Click="NodeShareQr_Click"
+                                                    ToolTipService.ToolTip="分享链接与二维码"
+                                                    AutomationProperties.Name="节点分享与二维码">
+                                                    <FontIcon Glyph="&#xED14;" FontSize="12" />
+                                                </Button>
+                                                <Button
+                                                    Style="{StaticResource SwiftIconButtonStyle}"
+                                                    MinWidth="26"
+                                                    MinHeight="26"
+                                                    Padding="4"
+                                                    Tag="{x:Bind Key}"
+                                                    Click="NodeEdit_Click"
+                                                    ToolTipService.ToolTip="编辑节点"
+                                                    AutomationProperties.Name="编辑节点">
+                                                    <FontIcon Glyph="&#xE70F;" FontSize="12" />
+                                                </Button>
+                                                <Button
+                                                    Style="{StaticResource SwiftIconButtonStyle}"
+                                                    MinWidth="26"
+                                                    MinHeight="26"
+                                                    Padding="4"
+                                                    Tag="{x:Bind Key}"
+                                                    Click="NodeDelete_Click"
+                                                    ToolTipService.ToolTip="删除节点"
+                                                    AutomationProperties.Name="删除节点">
+                                                    <FontIcon Glyph="&#xE74D;" FontSize="12" Foreground="{ThemeResource SwiftDangerBrush}" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Compact Enable Toggle -->
+                                    <ToggleSwitch
+                                        Grid.Column="2"
+                                        MinWidth="0"
+                                        OnContent=""
+                                        OffContent=""
+                                        Padding="0"
+                                        Margin="2,0,-6,0"
+                                        IsOn="{x:Bind Enabled, Mode=OneWay}"
+                                        Tag="{x:Bind Key}"
+                                        Toggled="NodeEnabledToggle_Toggled"
+                                        AutomationProperties.Name="启用或停用节点" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <!-- Empty State -->
+                <StackPanel
+                    Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasNodes), Mode=OneWay}"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    Spacing="8"
+                    Padding="20">
+                    <FontIcon
+                        Glyph="&#xE968;"
+                        FontSize="26"
+                        Foreground="{ThemeResource SwiftTextMutedBrush}"
+                        Opacity="0.6" />
+                    <TextBlock
+                        Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasAnyNodes), Mode=OneWay}"
+                        Text="还没有导入任何节点"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Center" />
+                    <TextBlock
+                        Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasAnyNodes), Mode=OneWay}"
+                        Text="点击上方「添加节点 / 订阅」粘贴链接或导入 YAML"
+                        FontSize="11"
+                        Foreground="{ThemeResource SwiftTextMutedBrush}"
+                        TextWrapping="Wrap"
+                        TextAlignment="Center" />
+                    <TextBlock
+                        Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasAnyNodes), Mode=OneWay}"
+                        Text="没有匹配的节点"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Center" />
+                    <Button
+                        Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasNodeSearchQuery), Mode=OneWay}"
+                        Content="清除搜索"
+                        HorizontalAlignment="Center"
+                        Click="ClearSearch_Click" />
+                </StackPanel>
+            </Grid>
         </Grid>
     </Border>
 </UserControl>

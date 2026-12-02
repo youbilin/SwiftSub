@@ -27,6 +27,8 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
     private readonly IClipboardService _clipboard;
     private bool _disposed;
 
+    public event EventHandler? SnapshotApplied;
+
     [ObservableProperty]
     public partial string ConfigId { get; set; } = string.Empty;
 
@@ -165,14 +167,15 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
         AllowLan = snap.AllowLan;
         DnsEnabled = snap.DnsEnabled;
 
-        SyncCollection(AllNodes, snap.Nodes);
+        CollectionSync.ReconcileByKey(AllNodes, snap.Nodes, n => n.Name, StringComparer.Ordinal);
         RebuildFilteredNodes();
-        SyncCollection(Groups, snap.Groups);
-        SyncCollection(Rules, snap.Rules);
-        SyncCollection(DisabledRules, snap.DisabledRules);
+        CollectionSync.ReconcileByKey(Groups, snap.Groups, g => g.Name, StringComparer.Ordinal);
+        CollectionSync.ReconcileSequence(Rules, snap.Rules);
+        CollectionSync.ReconcileSequence(DisabledRules, snap.DisabledRules);
 
         OnPropertyChanged(nameof(StatusSummary));
         OnPropertyChanged(nameof(NodeCountBadge));
+        SnapshotApplied?.Invoke(this, EventArgs.Empty);
     }
 
     private void RefreshUrls()
@@ -487,7 +490,7 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
     private void RebuildFilteredNodes()
     {
         var q = NodeSearchQuery.Trim();
-        FilteredNodes.Clear();
+        var filtered = new List<SavedDocNode>(AllNodes.Count);
         foreach (var node in AllNodes)
         {
             if (string.IsNullOrEmpty(q)
@@ -495,9 +498,11 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
                 || node.Protocol.Contains(q, StringComparison.OrdinalIgnoreCase)
                 || node.Server.Contains(q, StringComparison.OrdinalIgnoreCase))
             {
-                FilteredNodes.Add(node);
+                filtered.Add(node);
             }
         }
+
+        CollectionSync.ReconcileByKey(FilteredNodes, filtered, n => n.Name, StringComparer.Ordinal);
     }
 
     public void Dispose()
@@ -519,15 +524,6 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
             MihomoCheckOk = check.Ok;
             MihomoCheckSummary = check.Summary;
             _shell.ShowToast(check.Ok ? ToastSeverity.Success : ToastSeverity.Error, check.Summary);
-        }
-    }
-
-    private static void SyncCollection<T>(ObservableCollection<T> target, IReadOnlyList<T> source)
-    {
-        target.Clear();
-        foreach (var item in source)
-        {
-            target.Add(item);
         }
     }
 }

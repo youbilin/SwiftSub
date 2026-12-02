@@ -41,6 +41,11 @@ public sealed partial class RuleSourcesSettingsView : UserControl
         }
     }
 
+    private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        ViewModel.ErrorMessage = null;
+    }
+
     private void MirrorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_syncing && MirrorCombo.SelectedItem is ComboBoxItem { Tag: string key })

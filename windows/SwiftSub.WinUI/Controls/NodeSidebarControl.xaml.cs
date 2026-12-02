@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
+using Windows.System;
 
 namespace SwiftSub.WinUI.Controls;
 
@@ -42,7 +43,13 @@ public sealed partial class NodeSidebarControl : UserControl
             return false;
         }
 
-        if (NodeSearchBox.Visibility == Visibility.Visible)
+        if (!ViewModel.ShowNodeSearch)
+        {
+            ViewModel.IsNodeSearchForcedOpen = true;
+            UpdateLayout();
+        }
+
+        if (NodeSearchBorder.Visibility == Visibility.Visible)
         {
             NodeSearchBox.Focus(FocusState.Programmatic);
             NodeSearchBox.SelectAll();
@@ -50,6 +57,26 @@ public sealed partial class NodeSidebarControl : UserControl
         }
 
         return false;
+    }
+
+    private void NodeSearchBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape && ViewModel is not null)
+        {
+            ViewModel.NodeSearchQuery = string.Empty;
+            ViewModel.IsNodeSearchForcedOpen = false;
+            NodesListView.Focus(FocusState.Programmatic);
+            e.Handled = true;
+        }
+    }
+
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not null)
+        {
+            ViewModel.NodeSearchQuery = string.Empty;
+            ViewModel.IsNodeSearchForcedOpen = false;
+        }
     }
 
     private void AddSourceButton_Click(object sender, RoutedEventArgs e) =>
@@ -112,7 +139,8 @@ public sealed partial class NodeSidebarControl : UserControl
     {
         if (sender is Border border && border.FindName("HoverActions") is UIElement actions)
         {
-            actions.Opacity = 1;
+            actions.Visibility = Visibility.Visible;
+            actions.IsHitTestVisible = true;
         }
     }
 
@@ -120,7 +148,8 @@ public sealed partial class NodeSidebarControl : UserControl
     {
         if (sender is Border border && border.FindName("HoverActions") is UIElement actions)
         {
-            actions.Opacity = 0;
+            actions.Visibility = Visibility.Collapsed;
+            actions.IsHitTestVisible = false;
         }
     }
 

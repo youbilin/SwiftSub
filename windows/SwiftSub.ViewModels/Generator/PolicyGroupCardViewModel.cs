@@ -58,6 +58,9 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
     [ObservableProperty]
     public partial string MemberSearchQuery { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial bool IsMemberSearchForcedOpen { get; set; }
+
     // Inline group settings edit fields
     [ObservableProperty]
     public partial string EditName { get; set; } = string.Empty;
@@ -85,8 +88,13 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
     public ObservableCollection<RuleSetItem> RuleSets { get; } = [];
     public ObservableCollection<ManualRuleItem> ManualRules { get; } = [];
 
-    public bool ShowMemberSearch => Candidates.Count > 8 || !string.IsNullOrWhiteSpace(MemberSearchQuery);
+    public bool ShowMemberSearch => Candidates.Count > 8 || !string.IsNullOrWhiteSpace(MemberSearchQuery) || IsMemberSearchForcedOpen;
     public bool HasMemberSearch => !string.IsNullOrWhiteSpace(MemberSearchQuery);
+    public bool HasSelectedMembers => SelectedMembers.Count > 0;
+    public bool HasCandidates => Candidates.Count > 0;
+    public bool HasRuleSets => RuleSets.Count > 0;
+    public bool HasManualRules => ManualRules.Count > 0;
+    public bool HasAnyRules => RuleSets.Count > 0 || ManualRules.Count > 0;
     public bool ShowTestOptions => EditKind is GroupKind.UrlTest or GroupKind.Fallback or GroupKind.LoadBalance;
     public bool ShowToleranceOption => EditKind == GroupKind.UrlTest;
     public bool ShowStrategyOption => EditKind == GroupKind.LoadBalance;
@@ -128,6 +136,9 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
     public void ApplySummary(PolicyGroupSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
+        var prevKindLabel = KindLabel;
+        var prevSummaryLine = SummaryLine;
+
         Id = summary.Id;
         Name = summary.Name;
         Description = summary.Description;
@@ -148,13 +159,27 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
             ActiveTab = GroupDetailTab.Rules;
         }
 
-        OnPropertyChanged(nameof(KindLabel));
-        OnPropertyChanged(nameof(SummaryLine));
+        if (!string.Equals(prevKindLabel, KindLabel, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(KindLabel));
+        }
+
+        if (!string.Equals(prevSummaryLine, SummaryLine, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(SummaryLine));
+        }
     }
 
     public void ApplyDetail(PolicyGroupDetail detail)
     {
         ArgumentNullException.ThrowIfNull(detail);
+        var prevShowSearch = ShowMemberSearch;
+        var prevHasSelected = HasSelectedMembers;
+        var prevHasCandidates = HasCandidates;
+        var prevHasRuleSets = HasRuleSets;
+        var prevHasManualRules = HasManualRules;
+        var prevHasAnyRules = HasAnyRules;
+
         ApplySummary(detail.Summary);
 
         if (!IsEditingSettings)
@@ -168,16 +193,17 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
             EditStrategy = string.IsNullOrWhiteSpace(detail.Strategy) ? "consistent-hashing" : detail.Strategy;
         }
 
-        SyncCollection(SelectedMembers, detail.SelectedMembers);
-        SyncCollection(Candidates, detail.Candidates);
-        SyncCollection(RuleSets, detail.RuleSets);
-        SyncCollection(ManualRules, detail.ManualRules);
+        CollectionSync.ReconcileSequence(SelectedMembers, detail.SelectedMembers);
+        CollectionSync.ReconcileByKey(Candidates, detail.Candidates, c => c.Name, StringComparer.Ordinal);
+        CollectionSync.ReconcileByKey(RuleSets, detail.RuleSets, r => r.Id, StringComparer.Ordinal);
+        CollectionSync.ReconcileByKey(ManualRules, detail.ManualRules, m => m.Index);
 
-        OnPropertyChanged(nameof(ShowMemberSearch));
-        OnPropertyChanged(nameof(HasMemberSearch));
-        OnPropertyChanged(nameof(ShowTestOptions));
-        OnPropertyChanged(nameof(ShowToleranceOption));
-        OnPropertyChanged(nameof(ShowStrategyOption));
+        if (prevShowSearch != ShowMemberSearch) OnPropertyChanged(nameof(ShowMemberSearch));
+        if (prevHasSelected != HasSelectedMembers) OnPropertyChanged(nameof(HasSelectedMembers));
+        if (prevHasCandidates != HasCandidates) OnPropertyChanged(nameof(HasCandidates));
+        if (prevHasRuleSets != HasRuleSets) OnPropertyChanged(nameof(HasRuleSets));
+        if (prevHasManualRules != HasManualRules) OnPropertyChanged(nameof(HasManualRules));
+        if (prevHasAnyRules != HasAnyRules) OnPropertyChanged(nameof(HasAnyRules));
     }
 
     partial void OnEditKindChanged(GroupKind value)
@@ -193,12 +219,8 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
         OnPropertyChanged(nameof(HasMemberSearch));
     }
 
-    private static void SyncCollection<T>(ObservableCollection<T> target, IReadOnlyList<T> source)
+    partial void OnIsMemberSearchForcedOpenChanged(bool value)
     {
-        target.Clear();
-        foreach (var item in source)
-        {
-            target.Add(item);
-        }
+        OnPropertyChanged(nameof(ShowMemberSearch));
     }
 }

@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using SwiftSub.Native;
 using SwiftSub.ViewModels;
 using SwiftSub.ViewModels.Generator;
@@ -45,6 +46,7 @@ public sealed partial class MainWindow : Window
         RestoreWindowCommand = new RelayCommand(RestoreAndActivate);
 
         InitializeComponent();
+        ContentFrame.CacheSize = 4;
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -180,17 +182,45 @@ public sealed partial class MainWindow : Window
 
         if (ContentFrame.CurrentSourcePageType != targetType)
         {
-            ContentFrame.Navigate(targetType);
+            ContentFrame.Navigate(targetType, null, new SuppressNavigationTransitionInfo());
+            if (ContentFrame.BackStackDepth > 0)
+            {
+                ContentFrame.BackStack.Clear();
+            }
         }
+
+        SyncNavTabStates(tab);
     }
 
-    private void GeneratorTab_Click(object sender, RoutedEventArgs e) => ViewModel.SelectTab(ShellTab.Generator);
-    private void ConfigsTab_Click(object sender, RoutedEventArgs e) => ViewModel.SelectTab(ShellTab.Configs);
-    private void SettingsTab_Click(object sender, RoutedEventArgs e) => ViewModel.SelectTab(ShellTab.Settings);
+    private void SyncNavTabStates(ShellTab tab)
+    {
+        GeneratorTabButton.IsChecked = tab == ShellTab.Generator;
+        ConfigsTabButton.IsChecked = tab == ShellTab.Configs;
+        SettingsTabButton.IsChecked = tab == ShellTab.Settings;
+    }
+
+    private void GeneratorTab_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SelectTab(ShellTab.Generator);
+        NavigateForTab(ShellTab.Generator);
+    }
+
+    private void ConfigsTab_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SelectTab(ShellTab.Configs);
+        NavigateForTab(ShellTab.Configs);
+    }
+
+    private void SettingsTab_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SelectTab(ShellTab.Settings);
+        NavigateForTab(ShellTab.Settings);
+    }
 
     private void ShellRoot_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (VisualTreeHelper.GetOpenPopupsForXamlRoot(ShellRoot.XamlRoot).Any(p => p.Child is ContentDialog))
+        if (ShellRoot.XamlRoot is null
+            || VisualTreeHelper.GetOpenPopupsForXamlRoot(ShellRoot.XamlRoot).Any(p => p.Child is ContentDialog))
         {
             return;
         }

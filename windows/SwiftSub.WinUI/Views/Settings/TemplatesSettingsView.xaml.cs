@@ -2,9 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Settings;
+using SwiftSub.WinUI.Dialogs;
+using SwiftSub.WinUI.Helpers;
+using Windows.System;
 
 namespace SwiftSub.WinUI.Views.Settings;
 
@@ -24,6 +28,18 @@ public sealed partial class TemplatesSettingsView : UserControl
                 RenderEditorUi();
             }
         };
+        ActualThemeChanged += (_, _) =>
+        {
+            if (ViewModel.IsEditorOpen)
+            {
+                RenderEditorUi();
+            }
+        };
+    }
+
+    private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        ViewModel.ErrorMessage = null;
     }
 
     public bool HandleSaveShortcut()
@@ -93,15 +109,32 @@ public sealed partial class TemplatesSettingsView : UserControl
         }
     }
 
-    private void DeleteCustomTemplate_Click(object sender, RoutedEventArgs e)
+    private async void DeleteCustomTemplate_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: long id })
+        if (sender is not FrameworkElement { Tag: long id })
+        {
+            return;
+        }
+
+        var tpl = ViewModel.CustomTemplates.FirstOrDefault(t => t.Id == id);
+        var dialog = ThemeHelper.PrepareDialog(new ConfirmDeleteDialog(tpl?.Name ?? "自定义模板"), this);
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             ViewModel.DeleteCustomTemplate(id);
         }
     }
 
     private void CloseEditor_Click(object sender, RoutedEventArgs e) => ViewModel.CloseEditor();
+
+    private void NewGroupName_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            ViewModel.CreateEditorGroup();
+            RenderEditorUi();
+        }
+    }
 
     private void NewGroupKindCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -125,9 +158,9 @@ public sealed partial class TemplatesSettingsView : UserControl
             return;
         }
 
-        // Render builtin module toggle chips (split into 2 clean rows if many)
+        // Render all builtin module toggle chips in wrapping panel
         BuiltinModulesChipsPanel.Children.Clear();
-        foreach (var (id, label) in TemplatesViewModel.BuiltinModuleChips.Take(8))
+        foreach (var (id, label) in TemplatesViewModel.BuiltinModuleChips)
         {
             var moduleId = id;
             var chip = new ToggleButton
@@ -147,10 +180,10 @@ public sealed partial class TemplatesSettingsView : UserControl
 
         // Render accordion group cards
         TemplateGroupsHost.Children.Clear();
-        var cardBrush = (Brush)Application.Current.Resources["SwiftSurfaceCardBrush"];
-        var insetBrush = (Brush)Application.Current.Resources["SwiftSurfaceInsetBrush"];
-        var subtleBorder = (Brush)Application.Current.Resources["SwiftBorderSubtleBrush"];
-        var expandedBorder = (Brush)Application.Current.Resources["SwiftBorderExpandedBrush"];
+        var cardBrush = ThemeHelper.GetBrush(this, "SwiftSurfaceCardBrush");
+        var insetBrush = ThemeHelper.GetBrush(this, "SwiftSurfaceInsetBrush");
+        var subtleBorder = ThemeHelper.GetBrush(this, "SwiftBorderSubtleBrush");
+        var expandedBorder = ThemeHelper.GetBrush(this, "SwiftBorderExpandedBrush");
         var mono = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"];
 
         foreach (var group in ViewModel.EditorGroups)
@@ -180,7 +213,16 @@ public sealed partial class TemplatesSettingsView : UserControl
             Grid.SetColumn(expandBtn, 0);
             headerGrid.Children.Add(expandBtn);
 
-            var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var titleStack = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            };
+            titleStack.Tapped += (_, _) =>
+            {
+                ViewModel.ExpandedGroupName = isExpanded ? null : groupName;
+                RenderEditorUi();
+            };
             titleStack.Children.Add(new TextBlock
             {
                 Text = group.Name,
@@ -321,8 +363,7 @@ public sealed partial class TemplatesSettingsView : UserControl
                 Grid.SetColumn(inputBox, 1);
                 adderGrid.Children.Add(inputBox);
 
-                var addBtn = new Button { Content = "添加", Padding = new Thickness(10, 4, 10, 4) };
-                addBtn.Click += (_, _) =>
+                void SubmitInlineRule()
                 {
                     var text = inputBox.Text.Trim();
                     if (string.IsNullOrWhiteSpace(text)) return;
@@ -337,7 +378,19 @@ public sealed partial class TemplatesSettingsView : UserControl
                     {
                         RenderEditorUi();
                     }
+                }
+
+                inputBox.PreviewKeyDown += (_, eArgs) =>
+                {
+                    if (eArgs.Key == VirtualKey.Enter)
+                    {
+                        eArgs.Handled = true;
+                        SubmitInlineRule();
+                    }
                 };
+
+                var addBtn = new Button { Content = "添加", Padding = new Thickness(10, 4, 10, 4) };
+                addBtn.Click += (_, _) => SubmitInlineRule();
                 Grid.SetColumn(addBtn, 2);
                 adderGrid.Children.Add(addBtn);
 

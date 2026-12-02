@@ -27,16 +27,28 @@ public sealed partial class BasicDnsSettingsView : UserControl
         return true;
     }
 
+    private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        ViewModel.ErrorMessage = null;
+    }
+
     private void FormMode_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.SwitchMode(yamlMode: false))
         {
             SyncCombos();
         }
+
+        FormModeButton.IsChecked = !ViewModel.IsYamlMode;
+        YamlModeButton.IsChecked = ViewModel.IsYamlMode;
     }
 
-    private void YamlMode_Click(object sender, RoutedEventArgs e) =>
+    private void YamlMode_Click(object sender, RoutedEventArgs e)
+    {
         ViewModel.SwitchMode(yamlMode: true);
+        FormModeButton.IsChecked = !ViewModel.IsYamlMode;
+        YamlModeButton.IsChecked = ViewModel.IsYamlMode;
+    }
 
     private void SyncCombos()
     {

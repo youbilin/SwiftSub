@@ -90,6 +90,9 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
     public partial string NodeSearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial bool IsNodeSearchForcedOpen { get; set; }
+
+    [ObservableProperty]
     public partial uint TotalNodeCount { get; set; }
 
     [ObservableProperty]
@@ -98,7 +101,13 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial uint FilteredNodeCount { get; set; }
 
-    public bool ShowNodeSearch => TotalNodeCount > 10 || !string.IsNullOrWhiteSpace(NodeSearchQuery);
+    public bool ShowNodeSearch => TotalNodeCount > 10 || !string.IsNullOrWhiteSpace(NodeSearchQuery) || IsNodeSearchForcedOpen;
+    public bool HasNodes => Nodes.Count > 0;
+    public bool HasAnyNodes => TotalNodeCount > 0;
+    public bool HasNodeSearchQuery => !string.IsNullOrWhiteSpace(NodeSearchQuery);
+    public bool HasFilterGroups => FilterGroups.Count > 0;
+    public bool HasRestorableBuiltins => RestorableBuiltins.Count > 0;
+    public bool HasChains => Chains.Count > 0;
     public string NodeCountBadge => $"{EnabledNodeCount}/{TotalNodeCount}";
 
     public ObservableCollection<NodeRowItemViewModel> Nodes { get; } = [];
@@ -229,31 +238,50 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
 
         try
         {
+            var prevShowSearch = ShowNodeSearch;
+            var prevBadge = NodeCountBadge;
+            var prevHasNodes = HasNodes;
+            var prevHasAnyNodes = HasAnyNodes;
+
             var query = string.IsNullOrWhiteSpace(NodeSearchQuery) ? null : NodeSearchQuery.Trim();
             var snap = _engine.GetNodesSnapshot(query);
             TotalNodeCount = snap.TotalCount;
             EnabledNodeCount = snap.EnabledCount;
             FilteredNodeCount = snap.FilteredCount;
 
-            Nodes.Clear();
-            foreach (var item in snap.Items)
-            {
-                Nodes.Add(new NodeRowItemViewModel(item));
-            }
+            CollectionSync.ReconcileViewModels(
+                Nodes,
+                snap.Items,
+                vm => vm.Key,
+                row => row.Key,
+                row => new NodeRowItemViewModel(row),
+                (vm, row) => vm.Apply(row),
+                StringComparer.Ordinal);
 
-            // Refresh full non-chain nodes list for Chain Composer dropdowns
+            // Refresh full non-chain nodes list in-place so Chain Composer dropdowns keep SelectedValue stable
             var fullSnap = query is null ? snap : _engine.GetNodesSnapshot(null);
-            AvailableChainNodes.Clear();
+            var chainCandidates = new List<NodeRow>(fullSnap.Items.Count);
             foreach (var item in fullSnap.Items)
             {
                 if (!item.IsChain)
                 {
-                    AvailableChainNodes.Add(new NodeRowItemViewModel(item));
+                    chainCandidates.Add(item);
                 }
             }
 
-            OnPropertyChanged(nameof(ShowNodeSearch));
-            OnPropertyChanged(nameof(NodeCountBadge));
+            CollectionSync.ReconcileViewModels(
+                AvailableChainNodes,
+                chainCandidates,
+                vm => vm.Key,
+                row => row.Key,
+                row => new NodeRowItemViewModel(row),
+                (vm, row) => vm.Apply(row),
+                StringComparer.Ordinal);
+
+            if (prevShowSearch != ShowNodeSearch) OnPropertyChanged(nameof(ShowNodeSearch));
+            if (!string.Equals(prevBadge, NodeCountBadge, StringComparison.Ordinal)) OnPropertyChanged(nameof(NodeCountBadge));
+            if (prevHasNodes != HasNodes) OnPropertyChanged(nameof(HasNodes));
+            if (prevHasAnyNodes != HasAnyNodes) OnPropertyChanged(nameof(HasAnyNodes));
         }
         catch (SwiftSubEngineException ex)
         {
@@ -270,6 +298,13 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
 
         try
         {
+            var prevHasSaved = HasSavedConfig;
+            var prevHasLocal = HasLocalUrl;
+            var prevHasLan = HasLanUrl;
+            var prevHasFilterGroups = HasFilterGroups;
+            var prevHasRestorable = HasRestorableBuiltins;
+            var prevHasChains = HasChains;
+
             var snap = _engine.GetGeneratorSnapshot();
             ConfigName = string.IsNullOrWhiteSpace(snap.ConfigName) ? "新建配置" : snap.ConfigName;
             SavedConfigId = snap.SavedConfigId;
@@ -283,14 +318,17 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             RawCustomRules = snap.RawCustomRules;
 
             SyncPolicyGroups(snap.Groups);
-            SyncCollection(FilterGroups, snap.FilterGroups);
-            SyncCollection(Chains, snap.Chains);
-            SyncCollection(RestorableBuiltins, snap.RestorableBuiltins);
-            SyncCollection(Warnings, snap.Warnings);
+            CollectionSync.ReconcileByKey(FilterGroups, snap.FilterGroups, f => f.Name, StringComparer.Ordinal);
+            CollectionSync.ReconcileByKey(Chains, snap.Chains, c => c.Name, StringComparer.Ordinal);
+            CollectionSync.ReconcileByKey(RestorableBuiltins, snap.RestorableBuiltins, r => r.ModuleId, StringComparer.Ordinal);
+            CollectionSync.ReconcileSequence(Warnings, snap.Warnings);
 
-            OnPropertyChanged(nameof(HasSavedConfig));
-            OnPropertyChanged(nameof(HasLocalUrl));
-            OnPropertyChanged(nameof(HasLanUrl));
+            if (prevHasSaved != HasSavedConfig) OnPropertyChanged(nameof(HasSavedConfig));
+            if (prevHasLocal != HasLocalUrl) OnPropertyChanged(nameof(HasLocalUrl));
+            if (prevHasLan != HasLanUrl) OnPropertyChanged(nameof(HasLanUrl));
+            if (prevHasFilterGroups != HasFilterGroups) OnPropertyChanged(nameof(HasFilterGroups));
+            if (prevHasRestorable != HasRestorableBuiltins) OnPropertyChanged(nameof(HasRestorableBuiltins));
+            if (prevHasChains != HasChains) OnPropertyChanged(nameof(HasChains));
         }
         catch (SwiftSubEngineException ex)
         {
@@ -441,7 +479,14 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
 
     partial void OnNodeSearchQueryChanged(string value)
     {
+        OnPropertyChanged(nameof(HasNodeSearchQuery));
+        OnPropertyChanged(nameof(ShowNodeSearch));
         RefreshNodes();
+    }
+
+    partial void OnIsNodeSearchForcedOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowNodeSearch));
     }
 
     public ImportInputPreview InspectImportInput(string rawText) =>
@@ -494,6 +539,7 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
         {
             ErrorMessage = null;
             var item = Nodes.FirstOrDefault(n => n.Key == nodeKey);
+            var label = item?.Name ?? nodeKey;
             if (item is { IsChain: true })
             {
                 _engine.DeleteChain(item.Name);
@@ -504,6 +550,9 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             }
 
             RefreshAll();
+            _shell.ShowToast(
+                ToastSeverity.Info,
+                UndoAvailable ? $"已删除「{label}」（可按 Ctrl+Z 撤销）" : $"已删除「{label}」");
         }
         catch (SwiftSubEngineException ex)
         {
@@ -748,7 +797,9 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             }
 
             RefreshWorkspace();
-            _shell.ShowToast(ToastSeverity.Info, $"已删除策略组「{card.Name}」");
+            _shell.ShowToast(
+                ToastSeverity.Info,
+                UndoAvailable ? $"已删除策略组「{card.Name}」（可按 Ctrl+Z 撤销）" : $"已删除策略组「{card.Name}」");
         }
         catch (SwiftSubEngineException ex)
         {
@@ -935,7 +986,9 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             ErrorMessage = null;
             _engine.DeleteFilterGroup(name);
             RefreshWorkspace();
-            _shell.ShowToast(ToastSeverity.Info, $"已删除筛选组「{name}」");
+            _shell.ShowToast(
+                ToastSeverity.Info,
+                UndoAvailable ? $"已删除筛选组「{name}」（可按 Ctrl+Z 撤销）" : $"已删除筛选组「{name}」");
         }
         catch (SwiftSubEngineException ex)
         {
@@ -1038,7 +1091,9 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             }
 
             RefreshAll();
-            _shell.ShowToast(ToastSeverity.Info, $"已删除链式代理「{name}」");
+            _shell.ShowToast(
+                ToastSeverity.Info,
+                UndoAvailable ? $"已删除链式代理「{name}」（可按 Ctrl+Z 撤销）" : $"已删除链式代理「{name}」");
         }
         catch (SwiftSubEngineException ex)
         {
@@ -1097,6 +1152,9 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             ErrorMessage = null;
             _engine.RemoveRuleSet(ruleId);
             RefreshWorkspace();
+            _shell.ShowToast(
+                ToastSeverity.Info,
+                UndoAvailable ? "已移除规则集（可按 Ctrl+Z 撤销）" : "已移除规则集");
         }
         catch (SwiftSubEngineException ex)
         {
@@ -1152,6 +1210,9 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             ErrorMessage = null;
             _engine.DeleteManualRule(index);
             RefreshWorkspace();
+            _shell.ShowToast(
+                ToastSeverity.Info,
+                UndoAvailable ? "已删除手写规则（可按 Ctrl+Z 撤销）" : "已删除手写规则");
         }
         catch (SwiftSubEngineException ex)
         {
@@ -1219,12 +1280,27 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
         if (ExpandedGroupId is not null)
         {
             var expanded = PolicyGroups.FirstOrDefault(g => g.Id == ExpandedGroupId);
+            if (expanded is not null && (!string.IsNullOrWhiteSpace(expanded.MemberSearchQuery) || expanded.IsMemberSearchForcedOpen))
+            {
+                expanded.MemberSearchQuery = string.Empty;
+                expanded.IsMemberSearchForcedOpen = false;
+                LoadGroupDetail(expanded);
+                return true;
+            }
+
             ExpandedGroupId = null;
             if (expanded is not null)
             {
                 expanded.IsExpanded = false;
             }
 
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(NodeSearchQuery) || IsNodeSearchForcedOpen)
+        {
+            NodeSearchQuery = string.Empty;
+            IsNodeSearchForcedOpen = false;
             return true;
         }
 
@@ -1264,44 +1340,28 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
 
     private void SyncPolicyGroups(IReadOnlyList<PolicyGroupSummary> summaries)
     {
-        var existingById = PolicyGroups.ToDictionary(g => g.Id, StringComparer.Ordinal);
-        var ordered = new List<PolicyGroupCardViewModel>(summaries.Count);
-
-        foreach (var summary in summaries)
-        {
-            if (existingById.TryGetValue(summary.Id, out var existing))
+        CollectionSync.ReconcileViewModels(
+            PolicyGroups,
+            summaries,
+            card => card.Id,
+            summary => summary.Id,
+            summary => new PolicyGroupCardViewModel(summary)
+            {
+                IsExpanded = string.Equals(ExpandedGroupId, summary.Id, StringComparison.Ordinal),
+            },
+            (existing, summary) =>
             {
                 existing.ApplySummary(summary);
                 existing.IsExpanded = string.Equals(ExpandedGroupId, existing.Id, StringComparison.Ordinal);
-                ordered.Add(existing);
-            }
-            else
-            {
-                var card = new PolicyGroupCardViewModel(summary)
-                {
-                    IsExpanded = string.Equals(ExpandedGroupId, summary.Id, StringComparison.Ordinal),
-                };
-                ordered.Add(card);
-            }
-        }
+            },
+            StringComparer.Ordinal);
 
-        PolicyGroups.Clear();
-        foreach (var card in ordered)
+        foreach (var card in PolicyGroups)
         {
-            PolicyGroups.Add(card);
             if (card.IsExpanded)
             {
                 LoadGroupDetail(card);
             }
-        }
-    }
-
-    private static void SyncCollection<T>(ObservableCollection<T> target, IReadOnlyList<T> source)
-    {
-        target.Clear();
-        foreach (var item in source)
-        {
-            target.Add(item);
         }
     }
 }

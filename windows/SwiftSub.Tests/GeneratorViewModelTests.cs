@@ -1,16 +1,20 @@
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using SwiftSub.Native;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels;
+using SwiftSub.ViewModels.Configs;
 using SwiftSub.ViewModels.Generator;
 using SwiftSub.ViewModels.Services;
+using SwiftSub.ViewModels.Settings;
 using Xunit;
 using Xunit.Abstractions;
 
 namespace SwiftSub.Tests;
 
+[Collection("RustEngine")]
 public sealed class GeneratorViewModelTests(ITestOutputHelper output)
 {
     [Fact]
@@ -176,6 +180,90 @@ public sealed class GeneratorViewModelTests(ITestOutputHelper output)
 
             Assert.True(searchMs < 100.0, $"Expected 100-node search < 100 ms, got {searchMs:F2} ms");
             Assert.True(createGroupMs < 100.0, $"Expected 100-node group create+expand < 100 ms, got {createGroupMs:F2} ms");
+
+            shell.PrepareCloseAndShutdown();
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(dataDir))
+                {
+                    Directory.Delete(dataDir, recursive: true);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public void InPlaceReconciliation_ZeroCollectionChurn_OnNodeToggleAndTabRevisit()
+    {
+        var dataDir = Path.Combine(Path.GetTempPath(), $"swiftsub-ux-reg-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dataDir);
+
+        try
+        {
+            using var engine = new RustEngineClient();
+            var clipboard = new NullClipboardService();
+            using var shell = new MainShellViewModel(engine, new ImmediateDispatcherService(), new NullThemeService());
+            shell.StartEngine(new EngineBootOptions(dataDir, Path.Combine(dataDir, "swiftsub.exe"), false, "2.0.0"));
+
+            using var vm = new GeneratorViewModel(engine, shell, clipboard);
+            using var configsVm = new ConfigsLibraryViewModel(engine, shell, vm, clipboard);
+            using var appSettingsVm = new AppAndUpdateSettingsViewModel(engine, shell, clipboard);
+
+            vm.InitializeFromEngine();
+            vm.AddSubscriptionOrNodes(
+                "trojan://pw1@a.example.com:443#HK-01\ntrojan://pw2@b.example.com:443#JP-02",
+                "TestSub");
+            vm.SaveCurrent();
+            configsVm.Refresh();
+
+            var originalNodeRef = vm.Nodes[0];
+            var originalGroupRef = vm.PolicyGroups[0];
+
+            var nodeCollectionEvents = 0;
+            var groupCollectionEvents = 0;
+            var configCollectionEvents = 0;
+            vm.Nodes.CollectionChanged += (_, _) => nodeCollectionEvents++;
+            vm.PolicyGroups.CollectionChanged += (_, _) => groupCollectionEvents++;
+            configsVm.Configs.CollectionChanged += (_, _) => configCollectionEvents++;
+
+            // Toggling one node updates Enabled in-place without clearing Nodes or PolicyGroups
+            vm.ToggleNodeEnabled(originalNodeRef.Key, !originalNodeRef.Enabled);
+            Assert.Same(originalNodeRef, vm.Nodes[0]);
+            Assert.Same(originalGroupRef, vm.PolicyGroups[0]);
+            Assert.Equal(0, nodeCollectionEvents);
+            Assert.Equal(0, groupCollectionEvents);
+
+            // Repeated tab revisits calling Refresh() fire ZERO CollectionChanged events when unchanged
+            for (int i = 0; i < 10; i++)
+            {
+                configsVm.Refresh();
+                vm.RefreshAll();
+            }
+
+            Assert.Equal(0, configCollectionEvents);
+            Assert.Equal(0, nodeCollectionEvents);
+            Assert.Equal(0, groupCollectionEvents);
+
+            // Forced Ctrl+F search opens even with <= 10 nodes and Esc dismisses it cleanly
+            Assert.False(vm.ShowNodeSearch);
+            vm.IsNodeSearchForcedOpen = true;
+            Assert.True(vm.ShowNodeSearch);
+            Assert.True(vm.TryDismissInlineOverlay());
+            Assert.False(vm.ShowNodeSearch);
+
+            // Shell theme cycling keeps AppAndUpdateSettingsViewModel in sync
+            appSettingsVm.Load();
+            shell.CycleTheme();
+            Assert.Equal(shell.ThemeMode, appSettingsVm.ThemeMode);
 
             shell.PrepareCloseAndShutdown();
         }

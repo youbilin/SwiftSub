@@ -61,6 +61,7 @@
                         Grid.Column="0"
                         Header="链式节点名称"
                         PlaceholderText="留空自动命名为「入口 → 出口」"
+                        PreviewKeyDown="ChainName_PreviewKeyDown"
                         Text="{x:Bind ViewModel.ChainName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                     <Button
@@ -86,6 +87,20 @@
             FontFamily="{StaticResource SwiftUiFontFamily}"
             FontSize="12"
             Foreground="{ThemeResource SwiftTextMutedBrush}" />
+
+        <Border
+            Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasChains), Mode=OneWay}"
+            Background="{ThemeResource SwiftSurfaceInsetBrush}"
+            BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="18,16">
+            <TextBlock
+                Text="暂无链式代理，请在上方选择入口与出口节点后点击「保存链式」。"
+                FontSize="12"
+                Foreground="{ThemeResource SwiftTextMutedBrush}"
+                HorizontalAlignment="Center" />
+        </Border>
 
         <ItemsRepeater ItemsSource="{x:Bind ViewModel.Chains, Mode=OneWay}">
             <ItemsRepeater.Layout>

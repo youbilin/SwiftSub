@@ -20,6 +20,11 @@ public sealed partial class GenerationPreviewDialog : ContentDialog
         InitializeComponent();
 
         StatsText.Text = $"{preview.ProxyCount} 个节点 · {preview.GroupCount} 个策略组 · {preview.RuleCount} 条规则 · {preview.Warnings.Count} 条提醒";
+        if (preview.Warnings.Count > 0)
+        {
+            WarningsBar.Message = string.Join("；", preview.Warnings);
+            WarningsBar.IsOpen = true;
+        }
         ContentBox.Text = preview.Yaml;
     }
 

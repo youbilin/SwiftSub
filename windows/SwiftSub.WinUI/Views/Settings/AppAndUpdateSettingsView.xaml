@@ -11,7 +11,8 @@
             <InfoBar
                 Severity="Error"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Closed="ErrorBar_Closed" />
 
             <InfoBar
                 Severity="Warning"
@@ -80,11 +81,14 @@
 
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                         <TextBox
+                            x:Name="MihomoPathBox"
                             Grid.Column="0"
                             Header="Mihomo 内核路径（用于配置合法性校验）"
                             FontFamily="{StaticResource SwiftMonoFontFamily}"
                             FontSize="12"
                             PlaceholderText="自动检测或手动选择 mihomo.exe"
+                            LostFocus="MihomoPathBox_LostFocus"
+                            PreviewKeyDown="MihomoPathBox_PreviewKeyDown"
                             Text="{x:Bind ViewModel.MihomoBinaryPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button Grid.Column="1" VerticalAlignment="Bottom" Content="自动检测" Command="{x:Bind ViewModel.DetectMihomoCommand}" />
                         <Button Grid.Column="2" VerticalAlignment="Bottom" Content="选择内核…" Click="PickMihomo_Click" />

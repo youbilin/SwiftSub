@@ -1,10 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Configs;
 using SwiftSub.ViewModels.Services;
 using SwiftSub.WinUI.Dialogs;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Views.Configs;
 
@@ -33,7 +35,7 @@ public sealed partial class ConfigsLibraryPage : Page
 
     private void OnOpenSavedEditorRequested(object? sender, OpenSavedConfigResult e)
     {
-        Frame?.Navigate(typeof(SavedConfigEditorPage));
+        Frame?.Navigate(typeof(SavedConfigEditorPage), null, new SuppressNavigationTransitionInfo());
     }
 
     private void LanEnabledToggle_Toggled(object sender, RoutedEventArgs e)
@@ -99,17 +101,16 @@ public sealed partial class ConfigsLibraryPage : Page
         try
         {
             var qr = ViewModel.EncodeQrSvg(card.LanUrl);
-            var dialog = new QrCodeDialog(
-                title: $"局域网订阅 · {card.Name}",
-                content: card.LanUrl,
-                svg: qr.Svg,
-                showCredentialWarning: false,
-                suggestedFileName: $"{card.Name}-lan-qr",
-                _clipboard,
-                _fileDialog)
-            {
-                XamlRoot = XamlRoot,
-            };
+            var dialog = ThemeHelper.PrepareDialog(
+                new QrCodeDialog(
+                    title: $"局域网订阅 · {card.Name}",
+                    content: card.LanUrl,
+                    svg: qr.Svg,
+                    showCredentialWarning: false,
+                    suggestedFileName: $"{card.Name}-lan-qr",
+                    _clipboard,
+                    _fileDialog),
+                this);
             await dialog.ShowAsync();
         }
         catch (SwiftSubEngineException ex)
@@ -134,7 +135,7 @@ public sealed partial class ConfigsLibraryPage : Page
         try
         {
             var revisions = ViewModel.ListRevisions(id);
-            var dialog = new ConfigHistoryDialog(card.Name, revisions) { XamlRoot = XamlRoot };
+            var dialog = ThemeHelper.PrepareDialog(new ConfigHistoryDialog(card.Name, revisions), this);
             await dialog.ShowAsync();
 
             if (dialog.SelectedRollbackRevisionId is long revId)
@@ -169,7 +170,7 @@ public sealed partial class ConfigsLibraryPage : Page
             return;
         }
 
-        var dialog = new ConfirmDeleteDialog(card.Name) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new ConfirmDeleteDialog(card.Name), this);
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             ViewModel.DeleteConfig(id);

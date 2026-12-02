@@ -3,6 +3,7 @@
     x:Class="SwiftSub.WinUI.Views.Settings.TemplatesSettingsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:SwiftSub.WinUI.Controls"
     xmlns:h="using:SwiftSub.WinUI.Helpers"
     xmlns:models="using:SwiftSub.Native.Models">
 
@@ -11,7 +12,8 @@
             Grid.Row="0"
             Severity="Error"
             IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+            Closed="ErrorBar_Closed" />
 
         <!-- Mode A: Presets & Custom Templates List -->
         <ScrollViewer
@@ -185,6 +187,7 @@
                                 <TextBox
                                     Grid.Column="0"
                                     PlaceholderText="输入新策略组名称，如：科研学术 / 办公内网"
+                                    PreviewKeyDown="NewGroupName_PreviewKeyDown"
                                     Text="{x:Bind ViewModel.NewGroupName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 <ComboBox
                                     x:Name="NewGroupKindCombo"
@@ -206,7 +209,7 @@
 
                             <StackPanel Spacing="4">
                                 <TextBlock Text="内置分流模块开关" FontSize="11" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                <StackPanel x:Name="BuiltinModulesChipsPanel" Orientation="Horizontal" Spacing="6" />
+                                <controls:WrapPanel x:Name="BuiltinModulesChipsPanel" HorizontalSpacing="6" VerticalSpacing="6" />
                             </StackPanel>
                         </StackPanel>
                     </Border>

@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using SwiftSub.ViewModels.Generator;
+using Windows.System;
 
 namespace SwiftSub.WinUI.Controls;
 
@@ -22,6 +24,15 @@ public sealed partial class ChainComposerPanel : UserControl
     public ChainComposerPanel()
     {
         InitializeComponent();
+    }
+
+    private void ChainName_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter && ViewModel is not null)
+        {
+            e.Handled = true;
+            ViewModel.SaveChain();
+        }
     }
 
     private void EditChain_Click(object sender, RoutedEventArgs e)

@@ -10,7 +10,8 @@
             <InfoBar
                 Severity="Error"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Closed="ErrorBar_Closed" />
 
             <Border
                 Background="{ThemeResource SwiftSurfaceCardBrush}"

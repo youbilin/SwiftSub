@@ -7,7 +7,9 @@ using SwiftSub.ViewModels.Generator;
 using SwiftSub.ViewModels.Services;
 using SwiftSub.WinUI.Controls;
 using SwiftSub.WinUI.Dialogs;
+using SwiftSub.WinUI.Helpers;
 using SwiftSub.WinUI.Shell;
+using Windows.System;
 
 namespace SwiftSub.WinUI.Views.Generator;
 
@@ -86,13 +88,13 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        var dialog = new GenerationPreviewDialog(preview, _clipboard) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new GenerationPreviewDialog(preview, _clipboard), this);
         await dialog.ShowAsync();
     }
 
     private async void SaveAsNewButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveConfigAsDialog(ViewModel, ViewModel.ConfigName) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new SaveConfigAsDialog(ViewModel, ViewModel.ConfigName), this);
         await dialog.ShowAsync();
     }
 
@@ -107,17 +109,16 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         try
         {
             var qr = ViewModel.EncodeQrSvg(url);
-            var dialog = new QrCodeDialog(
-                title: "局域网订阅二维码",
-                content: url,
-                svg: qr.Svg,
-                showCredentialWarning: false,
-                suggestedFileName: "swiftsub-lan-qr",
-                _clipboard,
-                _fileDialog)
-            {
-                XamlRoot = XamlRoot,
-            };
+            var dialog = ThemeHelper.PrepareDialog(
+                new QrCodeDialog(
+                    title: "局域网订阅二维码",
+                    content: url,
+                    svg: qr.Svg,
+                    showCredentialWarning: false,
+                    suggestedFileName: "swiftsub-lan-qr",
+                    _clipboard,
+                    _fileDialog),
+                this);
             await dialog.ShowAsync();
         }
         catch (SwiftSubEngineException ex)
@@ -137,19 +138,19 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
 
     private async void NodeSidebar_AddSourceRequested(object? sender, EventArgs e)
     {
-        var dialog = new AddSourceDialog(ViewModel, _clipboard, _fileDialog) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new AddSourceDialog(ViewModel, _clipboard, _fileDialog), this);
         await dialog.ShowAsync();
     }
 
     private async void NodeSidebar_SubscriptionsLogsRequested(object? sender, EventArgs e)
     {
-        var dialog = new SubscriptionLogsDialog(ViewModel) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new SubscriptionLogsDialog(ViewModel), this);
         await dialog.ShowAsync();
     }
 
     private async void NodeSidebar_BatchRenameRequested(object? sender, EventArgs e)
     {
-        var dialog = new BatchRenameDialog(ViewModel) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new BatchRenameDialog(ViewModel), this);
         await dialog.ShowAsync();
     }
 
@@ -169,7 +170,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         try
         {
             var detail = ViewModel.GetNodeEditDetail(nodeKey);
-            var dialog = new EditWorkspaceNodeDialog(ViewModel, detail) { XamlRoot = XamlRoot };
+            var dialog = ThemeHelper.PrepareDialog(new EditWorkspaceNodeDialog(ViewModel, detail), this);
             await dialog.ShowAsync();
         }
         catch (SwiftSubEngineException ex)
@@ -185,17 +186,16 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             var link = ViewModel.ExportNodeShareLink(nodeKey);
             var qr = ViewModel.EncodeQrSvg(link);
             var item = ViewModel.Nodes.FirstOrDefault(n => n.Key == nodeKey);
-            var dialog = new QrCodeDialog(
-                title: $"节点分享 · {item?.Name ?? nodeKey}",
-                content: link,
-                svg: qr.Svg,
-                showCredentialWarning: true,
-                suggestedFileName: "swiftsub-node-qr",
-                _clipboard,
-                _fileDialog)
-            {
-                XamlRoot = XamlRoot,
-            };
+            var dialog = ThemeHelper.PrepareDialog(
+                new QrCodeDialog(
+                    title: $"节点分享 · {item?.Name ?? nodeKey}",
+                    content: link,
+                    svg: qr.Svg,
+                    showCredentialWarning: true,
+                    suggestedFileName: "swiftsub-node-qr",
+                    _clipboard,
+                    _fileDialog),
+                this);
             await dialog.ShowAsync();
         }
         catch (SwiftSubEngineException ex)
@@ -207,6 +207,29 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
     // -------------------------------------------------------------------------
     // Resizable Sidebar Splitter
     // -------------------------------------------------------------------------
+
+    private void SplitterThumb_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (ThemeHelper.GetBrush(this, "SwiftBrandAccentBrush") is { } accent)
+        {
+            SplitterBar.Background = accent;
+        }
+        SplitterBar.Height = 68;
+    }
+
+    private void SplitterThumb_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (_isDraggingSplitter)
+        {
+            return;
+        }
+
+        if (ThemeHelper.GetBrush(this, "SwiftBorderItemBrush") is { } itemBrush)
+        {
+            SplitterBar.Background = itemBrush;
+        }
+        SplitterBar.Height = 44;
+    }
 
     private void SplitterThumb_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -240,6 +263,11 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
 
         _isDraggingSplitter = false;
         SplitterThumb.ReleasePointerCapture(e.Pointer);
+        if (ThemeHelper.GetBrush(this, "SwiftBorderItemBrush") is { } itemBrush)
+        {
+            SplitterBar.Background = itemBrush;
+        }
+        SplitterBar.Height = 44;
         ViewModel.PersistSidebarWidth(SidebarColumn.ActualWidth, WorkbenchGrid.ActualWidth);
         e.Handled = true;
     }
@@ -249,6 +277,11 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         if (_isDraggingSplitter)
         {
             _isDraggingSplitter = false;
+            if (ThemeHelper.GetBrush(this, "SwiftBorderItemBrush") is { } itemBrush)
+            {
+                SplitterBar.Background = itemBrush;
+            }
+            SplitterBar.Height = 44;
             ViewModel.PersistSidebarWidth(SidebarColumn.ActualWidth, WorkbenchGrid.ActualWidth);
         }
     }
@@ -257,11 +290,26 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
     // Right Routing Area Handlers
     // -------------------------------------------------------------------------
 
-    private void GroupsTab_Click(object sender, RoutedEventArgs e) =>
+    private void GroupsTab_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
         ViewModel.ActiveRoutingTab = RoutingSectionTab.Groups;
+    }
 
-    private void ChainsTab_Click(object sender, RoutedEventArgs e) =>
+    private void ChainsTab_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
         ViewModel.ActiveRoutingTab = RoutingSectionTab.Chains;
+    }
+
+    private void NewGroupName_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            ViewModel.CreatePolicyGroup();
+        }
+    }
 
     private void DnsOverrideToggle_Toggled(object sender, RoutedEventArgs e)
     {
@@ -291,7 +339,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
     private async void OpenNewFilterGroup_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.IsAddGroupPanelOpen = false;
-        var dialog = new FilterGroupDialog(ViewModel) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new FilterGroupDialog(ViewModel), this);
         await dialog.ShowAsync();
     }
 
@@ -308,7 +356,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        var dialog = new FilterGroupDialog(ViewModel, existing) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new FilterGroupDialog(ViewModel, existing), this);
         await dialog.ShowAsync();
     }
 
@@ -336,13 +384,13 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
 
     private async void Card_OpenRulePickerRequested(object? sender, PolicyGroupCardViewModel card)
     {
-        var dialog = new WorkspaceRulePickerDialog(ViewModel, card.Name) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new WorkspaceRulePickerDialog(ViewModel, card.Name), this);
         await dialog.ShowAsync();
     }
 
     private async void Card_OpenRuleContentRequested(object? sender, RuleSetItem ruleSet)
     {
-        var dialog = new RuleContentDialog(ViewModel, ruleSet) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new RuleContentDialog(ViewModel, ruleSet), this);
         await dialog.ShowAsync();
     }
 
@@ -350,6 +398,12 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
     {
         if (e.Items.FirstOrDefault() is not PolicyGroupCardViewModel card)
         {
+            return;
+        }
+
+        if (card.IsExpanded)
+        {
+            e.Cancel = true;
             return;
         }
 

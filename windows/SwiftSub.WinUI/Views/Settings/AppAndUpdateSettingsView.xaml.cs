@@ -3,11 +3,14 @@ using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using SwiftSub.Native;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Services;
 using SwiftSub.ViewModels.Settings;
 using SwiftSub.WinUI.Dialogs;
+using SwiftSub.WinUI.Helpers;
+using Windows.System;
 
 namespace SwiftSub.WinUI.Views.Settings;
 
@@ -19,6 +22,7 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
     private readonly IClipboardService _clipboard;
     private readonly IFileDialogService _fileDialog;
     private bool _syncingLanCombo;
+    private string _lastSavedMihomoPath = string.Empty;
 
     public AppAndUpdateSettingsView()
     {
@@ -33,9 +37,15 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
             ViewModel.LanInterfaces.CollectionChanged -= OnLanInterfacesChanged;
             ViewModel.LanInterfaces.CollectionChanged += OnLanInterfacesChanged;
             ViewModel.Load();
+            _lastSavedMihomoPath = ViewModel.MihomoBinaryPath;
             RebuildLanCombo();
         };
         Unloaded += (_, _) => ViewModel.LanInterfaces.CollectionChanged -= OnLanInterfacesChanged;
+    }
+
+    private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        ViewModel.ErrorMessage = null;
     }
 
     private void OnLanInterfacesChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildLanCombo();
@@ -88,9 +98,44 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
         }
     }
 
-    private void ThemeSystem_Click(object sender, RoutedEventArgs e) => ViewModel.SetTheme(ThemeMode.System);
-    private void ThemeLight_Click(object sender, RoutedEventArgs e) => ViewModel.SetTheme(ThemeMode.Light);
-    private void ThemeDark_Click(object sender, RoutedEventArgs e) => ViewModel.SetTheme(ThemeMode.Dark);
+    private void ThemeSystem_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
+        ViewModel.SetTheme(ThemeMode.System);
+    }
+
+    private void ThemeLight_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
+        ViewModel.SetTheme(ThemeMode.Light);
+    }
+
+    private void ThemeDark_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
+        ViewModel.SetTheme(ThemeMode.Dark);
+    }
+
+    private void MihomoPathBox_LostFocus(object sender, RoutedEventArgs e) => CommitMihomoPathIfChanged();
+
+    private void MihomoPathBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            CommitMihomoPathIfChanged();
+        }
+    }
+
+    private void CommitMihomoPathIfChanged()
+    {
+        var current = (MihomoPathBox.Text ?? string.Empty).Trim();
+        if (!string.Equals(current, _lastSavedMihomoPath, StringComparison.Ordinal))
+        {
+            ViewModel.SetMihomoBinaryPath(current);
+            _lastSavedMihomoPath = ViewModel.MihomoBinaryPath;
+        }
+    }
 
     private void OpenDataDir_Click(object sender, RoutedEventArgs e)
     {
@@ -106,12 +151,13 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
         if (!string.IsNullOrWhiteSpace(path))
         {
             ViewModel.SetMihomoBinaryPath(path);
+            _lastSavedMihomoPath = ViewModel.MihomoBinaryPath;
         }
     }
 
     private async void ExportBackup_Click(object sender, RoutedEventArgs e)
     {
-        var passDialog = new ExportBackupDialog { XamlRoot = XamlRoot };
+        var passDialog = ThemeHelper.PrepareDialog(new ExportBackupDialog(), this);
         if (await passDialog.ShowAsync() != ContentDialogResult.Primary)
         {
             return;
@@ -133,16 +179,30 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
             return;
         }
 
-        var dialog = new BackupRestoreConfirmDialog(_engine, src) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new BackupRestoreConfirmDialog(_engine, src), this);
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.StagedPreview is not null)
         {
             ViewModel.MarkBackupRestoreStaged();
         }
     }
 
-    private void ProxySystem_Click(object sender, RoutedEventArgs e) => ViewModel.SetFetchProxyMode(FetchProxyMode.System);
-    private void ProxyDirect_Click(object sender, RoutedEventArgs e) => ViewModel.SetFetchProxyMode(FetchProxyMode.Direct);
-    private void ProxyCustom_Click(object sender, RoutedEventArgs e) => ViewModel.SetFetchProxyMode(FetchProxyMode.Custom);
+    private void ProxySystem_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
+        ViewModel.SetFetchProxyMode(FetchProxyMode.System);
+    }
+
+    private void ProxyDirect_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
+        ViewModel.SetFetchProxyMode(FetchProxyMode.Direct);
+    }
+
+    private void ProxyCustom_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
+        ViewModel.SetFetchProxyMode(FetchProxyMode.Custom);
+    }
 
     private void BindLan_Toggled(object sender, RoutedEventArgs e)
     {
@@ -196,17 +256,16 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
         }
 
         var qr = ViewModel.EncodeQrSvg(card.LanUrl);
-        var dialog = new QrCodeDialog(
-            title: $"局域网订阅 · {card.Name}",
-            content: card.LanUrl,
-            svg: qr.Svg,
-            showCredentialWarning: false,
-            suggestedFileName: $"{card.Name}-lan-qr",
-            _clipboard,
-            _fileDialog)
-        {
-            XamlRoot = XamlRoot,
-        };
+        var dialog = ThemeHelper.PrepareDialog(
+            new QrCodeDialog(
+                title: $"局域网订阅 · {card.Name}",
+                content: card.LanUrl,
+                svg: qr.Svg,
+                showCredentialWarning: false,
+                suggestedFileName: $"{card.Name}-lan-qr",
+                _clipboard,
+                _fileDialog),
+            this);
         await dialog.ShowAsync();
     }
 

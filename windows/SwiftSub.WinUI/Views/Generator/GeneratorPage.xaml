@@ -6,7 +6,8 @@
     xmlns:controls="using:SwiftSub.WinUI.Controls"
     xmlns:gen="using:SwiftSub.ViewModels.Generator"
     xmlns:h="using:SwiftSub.WinUI.Helpers"
-    xmlns:models="using:SwiftSub.Native.Models">
+    xmlns:models="using:SwiftSub.Native.Models"
+    NavigationCacheMode="Required">
 
     <Grid x:Name="RootGrid" RowDefinitions="Auto,Auto,*" Padding="16,12,16,16" RowSpacing="10">
 
@@ -138,23 +139,26 @@
                 ShareNodeQrRequested="NodeSidebar_ShareNodeQrRequested" />
 
             <!-- Interactive Sidebar Splitter -->
-            <Border
+            <controls:ResizeSplitterBorder
                 x:Name="SplitterThumb"
                 Grid.Column="1"
                 Background="Transparent"
+                PointerEntered="SplitterThumb_PointerEntered"
+                PointerExited="SplitterThumb_PointerExited"
                 PointerPressed="SplitterThumb_PointerPressed"
                 PointerMoved="SplitterThumb_PointerMoved"
                 PointerReleased="SplitterThumb_PointerReleased"
                 PointerCaptureLost="SplitterThumb_PointerCaptureLost"
                 ToolTipService.ToolTip="拖拽调整节点侧栏宽度">
                 <Border
+                    x:Name="SplitterBar"
                     Width="2"
                     Height="44"
                     CornerRadius="1"
                     Background="{ThemeResource SwiftBorderItemBrush}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center" />
-            </Border>
+            </controls:ResizeSplitterBorder>
 
             <!-- Right Column: Routing Orchestration Area -->
             <Border
@@ -273,6 +277,7 @@
                                             <TextBox
                                                 Grid.Column="0"
                                                 PlaceholderText="输入新策略组名称，如：流媒体 / 办公专线"
+                                                PreviewKeyDown="NewGroupName_PreviewKeyDown"
                                                 Text="{x:Bind ViewModel.NewGroupName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             <ComboBox
                                                 x:Name="NewGroupKindCombo"
@@ -297,16 +302,20 @@
                                         </Grid>
 
                                         <!-- Restorable Builtin Groups -->
-                                        <StackPanel Spacing="4">
+                                        <StackPanel
+                                            Spacing="4"
+                                            Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasRestorableBuiltins), Mode=OneWay}">
                                             <TextBlock
                                                 Text="快捷恢复内置分流组"
                                                 FontSize="11"
                                                 Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.RestorableBuiltins, Mode=OneWay}">
-                                                <ItemsRepeater.Layout>
-                                                    <StackLayout Orientation="Horizontal" Spacing="6" />
-                                                </ItemsRepeater.Layout>
-                                                <ItemsRepeater.ItemTemplate>
+                                            <ItemsControl ItemsSource="{x:Bind ViewModel.RestorableBuiltins, Mode=OneWay}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <controls:WrapPanel HorizontalSpacing="6" VerticalSpacing="6" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="models:RestorableBuiltinGroup">
                                                         <Button
                                                             Padding="8,4"
@@ -316,8 +325,8 @@
                                                             ToolTipService.ToolTip="{x:Bind Description}"
                                                             Click="RestoreBuiltinGroup_Click" />
                                                     </DataTemplate>
-                                                </ItemsRepeater.ItemTemplate>
-                                            </ItemsRepeater>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -329,6 +338,8 @@
                                     SelectionMode="None"
                                     CanReorderItems="True"
                                     AllowDrop="True"
+                                    ScrollViewer.VerticalScrollMode="Disabled"
+                                    ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                     DragItemsStarting="PolicyGroupsListView_DragItemsStarting"
                                     DragItemsCompleted="PolicyGroupsListView_DragItemsCompleted">
                                     <ListView.ItemContainerStyle>
@@ -347,7 +358,9 @@
                                 </ListView>
 
                                 <!-- Filter Groups Section -->
-                                <StackPanel Spacing="6">
+                                <StackPanel
+                                    Spacing="6"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasFilterGroups), Mode=OneWay}">
                                     <TextBlock
                                         Text="按条件筛选组"
                                         FontSize="12"

@@ -10,6 +10,7 @@ namespace SwiftSub.Tests;
 /// M2-4 stress &amp; leak verification: 1,000 consecutive FFI roundtrip calls and callback emissions,
 /// verifying handle count and working-set memory remain bounded without leaks.
 /// </summary>
+[Collection("RustEngine")]
 public sealed class FfiStressAndLeakTests(ITestOutputHelper output)
 {
     [Fact]

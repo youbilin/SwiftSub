@@ -63,19 +63,25 @@ public sealed partial class ConfigsLibraryViewModel : ObservableObject, IDisposa
 
         try
         {
+            var prevCountText = ConfigCountText;
+            var prevHasConfigs = HasConfigs;
+
             var status = _engine.GetServerStatus();
             LanEnabled = status.BindLan;
             ActiveLanHost = status.ActiveLanHost;
 
             var items = _engine.ListSavedConfigs();
-            Configs.Clear();
-            foreach (var card in items)
+            CollectionSync.ReconcileByKey(Configs, items, c => c.Id, StringComparer.Ordinal);
+
+            if (!string.Equals(prevCountText, ConfigCountText, StringComparison.Ordinal))
             {
-                Configs.Add(card);
+                OnPropertyChanged(nameof(ConfigCountText));
             }
 
-            OnPropertyChanged(nameof(ConfigCountText));
-            OnPropertyChanged(nameof(HasConfigs));
+            if (prevHasConfigs != HasConfigs)
+            {
+                OnPropertyChanged(nameof(HasConfigs));
+            }
         }
         catch (SwiftSubEngineException ex)
         {

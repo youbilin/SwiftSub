@@ -1,8 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Dialogs;
 
@@ -24,6 +24,7 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
         Title = $"为「{targetGroupName}」添加规则";
 
         var all = _viewModel.SearchRuleCatalog(_targetGroupName, null, null);
+        CatalogTabBtn.Content = $"内置规则库 ({all.Count})";
         var sources = all.Select(c => c.Source).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToList();
         SourceFilterBox.Items.Add("全部来源");
         foreach (var src in sources)
@@ -50,6 +51,14 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
         CustomUrlPanel.Visibility = tab == 1 ? Visibility.Visible : Visibility.Collapsed;
         ManualPanel.Visibility = tab == 2 ? Visibility.Visible : Visibility.Collapsed;
         ErrorBar.IsOpen = false;
+        UpdatePrimaryButtonLabel();
+    }
+
+    private void UpdatePrimaryButtonLabel()
+    {
+        PrimaryButtonText = _activeTab == 0 && _selectedRuleIds.Count > 0
+            ? $"添加到此策略组 ({_selectedRuleIds.Count})"
+            : "添加到此策略组";
     }
 
     private void CatalogFilter_Changed(object sender, TextChangedEventArgs e) => ReloadCatalog();
@@ -69,6 +78,21 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
         var items = _viewModel.SearchRuleCatalog(_targetGroupName, sourceFilter, query);
 
         CatalogListView.Items.Clear();
+        if (items.Count == 0)
+        {
+            CatalogListView.Items.Add(new TextBlock
+            {
+                Text = "没有匹配的内置规则集",
+                FontSize = 12,
+                Opacity = 0.7,
+                Margin = new Thickness(4, 12, 4, 12),
+            });
+            return;
+        }
+
+        var warningBg = ThemeHelper.GetBrush(this, "SwiftWarningBgBrush");
+        var warningFg = ThemeHelper.GetBrush(this, "SwiftWarningBrush");
+
         foreach (var item in items)
         {
             var grid = new Grid { ColumnSpacing = 8 };
@@ -93,6 +117,8 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
                 {
                     _selectedRuleIds.Remove(ruleId);
                 }
+
+                UpdatePrimaryButtonLabel();
             };
             Grid.SetColumn(cb, 0);
             grid.Children.Add(cb);
@@ -101,7 +127,7 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
             {
                 var moveBadge = new Border
                 {
-                    Background = (Brush)Application.Current.Resources["SwiftWarningBgBrush"],
+                    Background = warningBg,
                     CornerRadius = new CornerRadius(4),
                     Padding = new Thickness(6, 1, 6, 1),
                     VerticalAlignment = VerticalAlignment.Center,
@@ -109,7 +135,7 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
                     {
                         Text = $"当前在 {item.CurrentTarget}",
                         FontSize = 10,
-                        Foreground = (Brush)Application.Current.Resources["SwiftWarningBrush"],
+                        Foreground = warningFg,
                     },
                 };
                 Grid.SetColumn(moveBadge, 1);

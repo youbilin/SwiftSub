@@ -1,12 +1,17 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Configs;
 using SwiftSub.ViewModels.Services;
+using SwiftSub.WinUI.Controls;
 using SwiftSub.WinUI.Dialogs;
+using SwiftSub.WinUI.Helpers;
 using SwiftSub.WinUI.Shell;
+using Windows.System;
 
 namespace SwiftSub.WinUI.Views.Configs;
 
@@ -18,6 +23,9 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
     private readonly IFileDialogService _fileDialog;
     private string? _draggingNodeName;
     private int _dragStartIndex = -1;
+    private bool _syncingBasicCombos;
+    private bool _suppressInlineMemberRebuild;
+    private string _memberFilterQuery = string.Empty;
 
     public SavedConfigEditorPage()
     {
@@ -26,11 +34,36 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
         _fileDialog = App.Current.Services.GetRequiredService<IFileDialogService>();
 
         InitializeComponent();
-        Loaded += (_, _) =>
+        Loaded += SavedConfigEditorPage_Loaded;
+        Unloaded += SavedConfigEditorPage_Unloaded;
+        ActualThemeChanged += (_, _) =>
         {
-            ViewModel.LoadActiveSession();
+            RenderGroupsHost();
             RenderRulesLists();
         };
+    }
+
+    private void SavedConfigEditorPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SnapshotApplied -= OnSnapshotApplied;
+        ViewModel.SnapshotApplied += OnSnapshotApplied;
+        ViewModel.LoadActiveSession();
+    }
+
+    private void SavedConfigEditorPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SnapshotApplied -= OnSnapshotApplied;
+        SavedNodesListView.ItemsSource = null;
+    }
+
+    private void OnSnapshotApplied(object? sender, EventArgs e)
+    {
+        SyncBasicCombos();
+        RenderRulesLists();
+        if (!_suppressInlineMemberRebuild)
+        {
+            RenderGroupsHost();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -48,8 +81,6 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
     {
         if (!ViewModel.CanUndo) return false;
         ViewModel.Undo();
-        RenderRulesLists();
-        RenderGroupMemberEditor();
         return true;
     }
 
@@ -57,8 +88,6 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
     {
         if (!ViewModel.CanRedo) return false;
         ViewModel.Redo();
-        RenderRulesLists();
-        RenderGroupMemberEditor();
         return true;
     }
 
@@ -74,7 +103,8 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
         var dismissed = ViewModel.TryDismissInlineOverlay();
         if (dismissed)
         {
-            GroupMemberEditorBorder.Visibility = Visibility.Collapsed;
+            _memberFilterQuery = string.Empty;
+            RenderGroupsHost();
         }
         return dismissed;
     }
@@ -85,7 +115,7 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
 
     private void BackButton_Click(object sender, RoutedEventArgs e)
     {
-        Frame?.Navigate(typeof(ConfigsLibraryPage));
+        Frame?.Navigate(typeof(ConfigsLibraryPage), null, new SuppressNavigationTransitionInfo());
     }
 
     private void ConfigNameBox_LostFocus(object sender, RoutedEventArgs e)
@@ -93,18 +123,41 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
         ViewModel.CommitName(ConfigNameBox.Text);
     }
 
+    private void ConfigNameBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            ViewModel.CommitName(ConfigNameBox.Text);
+        }
+    }
+
+    private void SaveCurrentButton_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.CommitName(ConfigNameBox.Text);
+        ViewModel.SaveCurrent();
+    }
+
+    private void ErrorInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        ViewModel.ErrorMessage = null;
+    }
+
+    private void MihomoInfoBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        ViewModel.MihomoCheckSummary = null;
+    }
+
     private async void HistoryButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             var revisions = ViewModel.ListRevisions();
-            var dialog = new ConfigHistoryDialog(ViewModel.Name, revisions) { XamlRoot = XamlRoot };
+            var dialog = ThemeHelper.PrepareDialog(new ConfigHistoryDialog(ViewModel.Name, revisions), this);
             await dialog.ShowAsync();
             if (dialog.SelectedRollbackRevisionId is long revId)
             {
                 ViewModel.RollbackRevision(revId);
-                RenderRulesLists();
-                RenderGroupMemberEditor();
             }
         }
         catch (SwiftSubEngineException ex)
@@ -120,19 +173,25 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        var qr = ViewModel.EncodeQrSvg(ViewModel.LanUrl);
-        var dialog = new QrCodeDialog(
-            title: $"局域网订阅 · {ViewModel.Name}",
-            content: ViewModel.LanUrl,
-            svg: qr.Svg,
-            showCredentialWarning: false,
-            suggestedFileName: $"{ViewModel.Name}-lan-qr",
-            _clipboard,
-            _fileDialog)
+        try
         {
-            XamlRoot = XamlRoot,
-        };
-        await dialog.ShowAsync();
+            var qr = ViewModel.EncodeQrSvg(ViewModel.LanUrl);
+            var dialog = ThemeHelper.PrepareDialog(
+                new QrCodeDialog(
+                    title: $"局域网订阅 · {ViewModel.Name}",
+                    content: ViewModel.LanUrl,
+                    svg: qr.Svg,
+                    showCredentialWarning: false,
+                    suggestedFileName: $"{ViewModel.Name}-lan-qr",
+                    _clipboard,
+                    _fileDialog),
+                this);
+            await dialog.ShowAsync();
+        }
+        catch (SwiftSubEngineException ex)
+        {
+            ViewModel.ErrorMessage = ex.Message;
+        }
     }
 
     private async void ExportSingbox_Click(object sender, RoutedEventArgs e)
@@ -155,17 +214,13 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
 
     private async void EditRawYaml_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SavedRawYamlDialog(ViewModel, _fileDialog) { XamlRoot = XamlRoot };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-        {
-            RenderRulesLists();
-            RenderGroupMemberEditor();
-        }
+        var dialog = ThemeHelper.PrepareDialog(new SavedRawYamlDialog(ViewModel, _fileDialog), this);
+        await dialog.ShowAsync();
     }
 
     private async void SaveCopy_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveCopyDialog(ViewModel.Name) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new SaveCopyDialog(ViewModel.Name), this);
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             ViewModel.Save(saveAsNew: true, newName: dialog.CopyName, acceptExternal: false);
@@ -176,11 +231,20 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
     // Left Nodes Column
     // -------------------------------------------------------------------------
 
+    private void SavedNodeSearchBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            ViewModel.NodeSearchQuery = string.Empty;
+            SavedNodesListView.Focus(FocusState.Programmatic);
+            e.Handled = true;
+        }
+    }
+
     private async void ImportFromSource_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SavedNodeImportDialog(ViewModel) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new SavedNodeImportDialog(ViewModel), this);
         await dialog.ShowAsync();
-        RenderGroupMemberEditor();
     }
 
     private async void EditSavedNode_Click(object sender, RoutedEventArgs e)
@@ -196,9 +260,8 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        var dialog = new EditSavedNodeDialog(ViewModel, node) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new EditSavedNodeDialog(ViewModel, node), this);
         await dialog.ShowAsync();
-        RenderGroupMemberEditor();
     }
 
     private void DeleteSavedNode_Click(object sender, RoutedEventArgs e)
@@ -206,7 +269,6 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
         if (sender is FrameworkElement { Tag: string name })
         {
             ViewModel.Mutate(new SavedEditorAction.DeleteNode(name));
-            RenderGroupMemberEditor();
         }
     }
 
@@ -271,127 +333,377 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
     }
 
     // -------------------------------------------------------------------------
-    // Right Column: Tabs, Groups, Rules
+    // Right Column: Tabs, Inline Accordion Groups, Rules, Basic Settings
     // -------------------------------------------------------------------------
 
-    private void GroupsTab_Click(object sender, RoutedEventArgs e) => ViewModel.ActiveTab = SavedEditorTab.Groups;
+    private void GroupsTab_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeHelper.KeepChecked(sender);
+        ViewModel.ActiveTab = SavedEditorTab.Groups;
+    }
 
     private void RulesTab_Click(object sender, RoutedEventArgs e)
     {
+        ThemeHelper.KeepChecked(sender);
         ViewModel.ActiveTab = SavedEditorTab.Rules;
         RenderRulesLists();
     }
 
-    private void BasicTab_Click(object sender, RoutedEventArgs e) => ViewModel.ActiveTab = SavedEditorTab.BasicSettings;
-
-    private void ToggleExpandSavedGroup_Click(object sender, RoutedEventArgs e)
+    private void BasicTab_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: string groupName })
+        ThemeHelper.KeepChecked(sender);
+        ViewModel.ActiveTab = SavedEditorTab.BasicSettings;
+        SyncBasicCombos();
+    }
+
+    private void NewGroupName_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
         {
+            e.Handled = true;
+            ViewModel.AddGroup();
+        }
+    }
+
+    private void RenderGroupsHost()
+    {
+        SavedGroupsHost.Children.Clear();
+
+        if (ViewModel.Groups.Count == 0)
+        {
+            SavedGroupsHost.Children.Add(new TextBlock
+            {
+                Text = "该配置暂无策略组，可在上方输入名称新建。",
+                FontSize = 12,
+                Foreground = ThemeHelper.GetBrush(this, "SwiftTextMutedBrush"),
+                Margin = new Thickness(4, 12, 4, 12),
+            });
             return;
         }
 
+        var cardBrush = ThemeHelper.GetBrush(this, "SwiftSurfaceCardBrush");
+        var insetBrush = ThemeHelper.GetBrush(this, "SwiftSurfaceInsetBrush");
+        var subtleBorder = ThemeHelper.GetBrush(this, "SwiftBorderSubtleBrush");
+        var expandedBorder = ThemeHelper.GetBrush(this, "SwiftBorderExpandedBrush");
+        var headerExpandedBg = ThemeHelper.GetBrush(this, "SwiftBrandAccentSoftBrush");
+        var mutedBrush = ThemeHelper.GetBrush(this, "SwiftTextMutedBrush");
+        var dangerBrush = ThemeHelper.GetBrush(this, "SwiftDangerBrush");
+
+        foreach (var group in ViewModel.Groups)
+        {
+            var groupName = group.Name;
+            var isExpanded = string.Equals(ViewModel.ExpandedGroupName, groupName, StringComparison.Ordinal);
+
+            var cardRoot = new StackPanel();
+
+            // Header row
+            var headerGrid = new Grid { ColumnSpacing = 8 };
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var chevronBtn = new Button
+            {
+                Style = (Style)Application.Current.Resources["SwiftIconButtonStyle"],
+                Content = new FontIcon
+                {
+                    Glyph = UiFormat.ExpandChevronGlyph(isExpanded),
+                    FontSize = 12,
+                },
+            };
+            chevronBtn.Click += (_, _) => ToggleExpandSavedGroup(groupName);
+            Grid.SetColumn(chevronBtn, 0);
+            headerGrid.Children.Add(chevronBtn);
+
+            var titleStack = new StackPanel
+            {
+                Spacing = 2,
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            };
+            titleStack.Tapped += (_, _) => ToggleExpandSavedGroup(groupName);
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = group.Name,
+                FontSize = 14,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            });
+            var subtitleText = new TextBlock
+            {
+                Text = $"{group.Kind} · {group.Members.Count} 个成员",
+                FontSize = 12,
+                Foreground = mutedBrush,
+            };
+            titleStack.Children.Add(subtitleText);
+            Grid.SetColumn(titleStack, 1);
+            headerGrid.Children.Add(titleStack);
+
+            var manageBtn = new Button
+            {
+                Content = isExpanded ? "收起成员" : "管理成员",
+                FontSize = 12,
+                Padding = new Thickness(10, 4, 10, 4),
+            };
+            manageBtn.Click += (_, _) => ToggleExpandSavedGroup(groupName);
+            Grid.SetColumn(manageBtn, 2);
+            headerGrid.Children.Add(manageBtn);
+
+            var delBtn = new Button
+            {
+                Style = (Style)Application.Current.Resources["SwiftIconButtonStyle"],
+                Content = new FontIcon { Glyph = "\uE74D", FontSize = 13, Foreground = dangerBrush },
+            };
+            ToolTipService.SetToolTip(delBtn, "删除策略组");
+            delBtn.Click += (_, _) => ViewModel.Mutate(new SavedEditorAction.DeleteGroup(groupName));
+            Grid.SetColumn(delBtn, 3);
+            headerGrid.Children.Add(delBtn);
+
+            var enabledSwitch = new ToggleSwitch
+            {
+                MinWidth = 0,
+                OnContent = string.Empty,
+                OffContent = string.Empty,
+                Margin = new Thickness(0, 0, -8, 0),
+                IsOn = group.Enabled,
+            };
+            enabledSwitch.Toggled += (_, _) =>
+            {
+                var current = ViewModel.Groups.FirstOrDefault(g => g.Name == groupName);
+                if (current is not null && current.Enabled != enabledSwitch.IsOn)
+                {
+                    ViewModel.Mutate(new SavedEditorAction.ToggleGroup(groupName, enabledSwitch.IsOn));
+                }
+            };
+            Grid.SetColumn(enabledSwitch, 4);
+            headerGrid.Children.Add(enabledSwitch);
+
+            var headerBorder = new Border
+            {
+                Background = isExpanded ? headerExpandedBg : null,
+                CornerRadius = isExpanded ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(7),
+                Padding = new Thickness(10, 8, 10, 8),
+                Child = headerGrid,
+            };
+            cardRoot.Children.Add(headerBorder);
+
+            // Wrapping member preview chips (when collapsed or quick glance)
+            var chipsWrap = new WrapPanel { HorizontalSpacing = 4, VerticalSpacing = 4 };
+            PopulateMemberChips(chipsWrap, group.Members, cardBrush, subtleBorder, mutedBrush);
+
+            if (!isExpanded && group.Members.Count > 0)
+            {
+                cardRoot.Children.Add(new Border
+                {
+                    Padding = new Thickness(12, 0, 12, 10),
+                    Child = chipsWrap,
+                });
+            }
+
+            // Inline Member Picker Body (inside the expanded group card!)
+            if (isExpanded)
+            {
+                var bodyStack = new StackPanel { Spacing = 8 };
+                bodyStack.Children.Add(chipsWrap);
+
+                var candidates = new List<string> { "DIRECT", "REJECT" };
+                candidates.AddRange(ViewModel.Groups.Where(g => g.Name != groupName).Select(g => g.Name));
+                candidates.AddRange(ViewModel.AllNodes.Select(n => n.Name));
+                var uniqueCandidates = candidates.Distinct(StringComparer.Ordinal).ToList();
+
+                var memberListView = new ListView
+                {
+                    MaxHeight = 240,
+                    SelectionMode = ListViewSelectionMode.None,
+                };
+
+                void PopulateCandidatesList(string filterText)
+                {
+                    var latestGroup = ViewModel.Groups.FirstOrDefault(g => g.Name == groupName);
+                    var selectedSet = new HashSet<string>(latestGroup?.Members ?? [], StringComparer.Ordinal);
+                    memberListView.Items.Clear();
+
+                    foreach (var member in uniqueCandidates)
+                    {
+                        if (!string.IsNullOrWhiteSpace(filterText)
+                            && !member.Contains(filterText, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        var m = member;
+                        var cb = new CheckBox
+                        {
+                            Content = m,
+                            IsChecked = selectedSet.Contains(m),
+                            MinHeight = 28,
+                        };
+                        cb.Click += (_, _) =>
+                        {
+                            // Mutate without destroying the expanded list container -> ZERO scroll jump!
+                            _suppressInlineMemberRebuild = true;
+                            try
+                            {
+                                var ok = ViewModel.Mutate(new SavedEditorAction.SetGroupMember(groupName, m, cb.IsChecked == true));
+                                if (!ok)
+                                {
+                                    cb.IsChecked = !cb.IsChecked;
+                                    return;
+                                }
+
+                                var updated = ViewModel.Groups.FirstOrDefault(g => g.Name == groupName);
+                                if (updated is not null)
+                                {
+                                    subtitleText.Text = $"{updated.Kind} · {updated.Members.Count} 个成员";
+                                    PopulateMemberChips(chipsWrap, updated.Members, cardBrush, subtleBorder, mutedBrush);
+                                }
+                            }
+                            finally
+                            {
+                                _suppressInlineMemberRebuild = false;
+                            }
+                        };
+                        memberListView.Items.Add(cb);
+                    }
+                }
+
+                if (uniqueCandidates.Count > 8)
+                {
+                    var filterBox = new TextBox
+                    {
+                        PlaceholderText = "筛选候选节点或策略组…",
+                        Text = _memberFilterQuery,
+                        FontSize = 12,
+                    };
+                    filterBox.TextChanged += (_, _) =>
+                    {
+                        _memberFilterQuery = filterBox.Text.Trim();
+                        PopulateCandidatesList(_memberFilterQuery);
+                    };
+                    bodyStack.Children.Add(filterBox);
+                }
+
+                PopulateCandidatesList(_memberFilterQuery);
+                bodyStack.Children.Add(memberListView);
+
+                cardRoot.Children.Add(new Border
+                {
+                    Background = insetBrush,
+                    BorderBrush = subtleBorder,
+                    BorderThickness = new Thickness(0, 1, 0, 0),
+                    CornerRadius = new CornerRadius(0, 0, 7, 7),
+                    Padding = new Thickness(12, 10, 12, 10),
+                    Child = bodyStack,
+                });
+            }
+
+            SavedGroupsHost.Children.Add(new Border
+            {
+                Background = insetBrush,
+                BorderBrush = isExpanded ? expandedBorder : subtleBorder,
+                BorderThickness = new Thickness(isExpanded ? 1.5 : 1),
+                CornerRadius = new CornerRadius(8),
+                Child = cardRoot,
+            });
+        }
+    }
+
+    private static void PopulateMemberChips(
+        WrapPanel target,
+        IReadOnlyList<string> members,
+        Brush? cardBrush,
+        Brush? borderBrush,
+        Brush? mutedBrush)
+    {
+        target.Children.Clear();
+        const int maxPreview = 18;
+        var count = Math.Min(members.Count, maxPreview);
+        for (int i = 0; i < count; i++)
+        {
+            target.Children.Add(new Border
+            {
+                Background = cardBrush,
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 2, 6, 2),
+                Child = new TextBlock { Text = members[i], FontSize = 11 },
+            });
+        }
+
+        if (members.Count > maxPreview)
+        {
+            target.Children.Add(new Border
+            {
+                Background = cardBrush,
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 2, 6, 2),
+                Child = new TextBlock
+                {
+                    Text = $"+{members.Count - maxPreview} 更多",
+                    FontSize = 11,
+                    Foreground = mutedBrush,
+                },
+            });
+        }
+    }
+
+    private void ToggleExpandSavedGroup(string groupName)
+    {
         if (string.Equals(ViewModel.ExpandedGroupName, groupName, StringComparison.Ordinal))
         {
             ViewModel.ExpandedGroupName = null;
-            GroupMemberEditorBorder.Visibility = Visibility.Collapsed;
-            return;
         }
-
-        ViewModel.ExpandedGroupName = groupName;
-        RenderGroupMemberEditor();
-    }
-
-    private void RenderGroupMemberEditor()
-    {
-        var groupName = ViewModel.ExpandedGroupName;
-        if (string.IsNullOrWhiteSpace(groupName))
+        else
         {
-            GroupMemberEditorBorder.Visibility = Visibility.Collapsed;
-            return;
+            ViewModel.ExpandedGroupName = groupName;
         }
 
-        var group = ViewModel.Groups.FirstOrDefault(g => g.Name == groupName);
-        if (group is null)
-        {
-            GroupMemberEditorBorder.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        GroupMemberEditorBorder.Visibility = Visibility.Visible;
-        EditingGroupTitle.Text = $"勾选策略组「{group.Name}」的成员";
-        SavedGroupMembersListView.Items.Clear();
-
-        var selected = new HashSet<string>(group.Members, StringComparer.Ordinal);
-        var candidates = new List<string> { "DIRECT", "REJECT" };
-        candidates.AddRange(ViewModel.Groups.Where(g => g.Name != group.Name).Select(g => g.Name));
-        candidates.AddRange(ViewModel.AllNodes.Select(n => n.Name));
-
-        foreach (var member in candidates.Distinct(StringComparer.Ordinal))
-        {
-            var cb = new CheckBox
-            {
-                Content = member,
-                IsChecked = selected.Contains(member),
-            };
-            var m = member;
-            cb.Click += (_, _) =>
-            {
-                ViewModel.Mutate(new SavedEditorAction.SetGroupMember(group.Name, m, cb.IsChecked == true));
-                RenderGroupMemberEditor();
-            };
-            SavedGroupMembersListView.Items.Add(cb);
-        }
-    }
-
-    private void DeleteSavedGroup_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string name })
-        {
-            ViewModel.Mutate(new SavedEditorAction.DeleteGroup(name));
-            RenderGroupMemberEditor();
-        }
-    }
-
-    private void SavedGroupEnabled_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (sender is not ToggleSwitch { Tag: string name } toggle)
-        {
-            return;
-        }
-
-        var existing = ViewModel.Groups.FirstOrDefault(g => g.Name == name);
-        if (existing is not null && existing.Enabled != toggle.IsOn)
-        {
-            ViewModel.Mutate(new SavedEditorAction.ToggleGroup(name, toggle.IsOn));
-        }
+        _memberFilterQuery = string.Empty;
+        RenderGroupsHost();
     }
 
     private async void OpenSavedRulePicker_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SavedRulePickerDialog(ViewModel) { XamlRoot = XamlRoot };
+        var dialog = ThemeHelper.PrepareDialog(new SavedRulePickerDialog(ViewModel), this);
         await dialog.ShowAsync();
-        RenderRulesLists();
     }
 
     private void RenderRulesLists()
     {
         var mono = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"];
+        var muted = ThemeHelper.GetBrush(this, "SwiftTextMutedBrush");
 
         ActiveRulesListView.Items.Clear();
-        for (uint i = 0; i < ViewModel.Rules.Count; i++)
+        if (ViewModel.Rules.Count == 0)
         {
-            var idx = i;
-            var line = ViewModel.Rules[(int)i];
-            ActiveRulesListView.Items.Add(BuildRuleRow(line, enabled: true, idx, mono));
+            ActiveRulesListView.Items.Add(new TextBlock
+            {
+                Text = "暂无已启用规则，可点击右上角「+ 添加规则」。",
+                FontSize = 12,
+                Foreground = muted,
+                Margin = new Thickness(4, 8, 4, 8),
+            });
+        }
+        else
+        {
+            for (uint i = 0; i < ViewModel.Rules.Count; i++)
+            {
+                ActiveRulesListView.Items.Add(BuildRuleRow(ViewModel.Rules[(int)i], enabled: true, i, mono));
+            }
         }
 
         DisabledRulesListView.Items.Clear();
+        var hasDisabled = ViewModel.DisabledRules.Count > 0;
+        DisabledRulesHeader.Visibility = hasDisabled ? Visibility.Visible : Visibility.Collapsed;
+        DisabledRulesListView.Visibility = hasDisabled ? Visibility.Visible : Visibility.Collapsed;
+
         for (uint i = 0; i < ViewModel.DisabledRules.Count; i++)
         {
-            var idx = i;
-            var line = ViewModel.DisabledRules[(int)i];
-            DisabledRulesListView.Items.Add(BuildRuleRow(line, enabled: false, idx, mono));
+            DisabledRulesListView.Items.Add(BuildRuleRow(ViewModel.DisabledRules[(int)i], enabled: false, i, mono));
         }
     }
 
@@ -411,6 +723,7 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
             Opacity = enabled ? 1.0 : 0.6,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
+        ToolTipService.SetToolTip(tb, line);
         Grid.SetColumn(tb, 0);
         grid.Children.Add(tb);
 
@@ -420,11 +733,7 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
             Padding = new Thickness(8, 3, 8, 3),
             FontSize = 11,
         };
-        toggleBtn.Click += (_, _) =>
-        {
-            ViewModel.Mutate(new SavedEditorAction.ToggleRule(index, !enabled));
-            RenderRulesLists();
-        };
+        toggleBtn.Click += (_, _) => ViewModel.Mutate(new SavedEditorAction.ToggleRule(index, !enabled));
         Grid.SetColumn(toggleBtn, 1);
         grid.Children.Add(toggleBtn);
 
@@ -436,15 +745,58 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
                 Padding = new Thickness(8, 3, 8, 3),
                 FontSize = 11,
             };
-            delBtn.Click += (_, _) =>
-            {
-                ViewModel.Mutate(new SavedEditorAction.DeleteRule(index));
-                RenderRulesLists();
-            };
+            delBtn.Click += (_, _) => ViewModel.Mutate(new SavedEditorAction.DeleteRule(index));
             Grid.SetColumn(delBtn, 2);
             grid.Children.Add(delBtn);
         }
 
         return grid;
+    }
+
+    private void SyncBasicCombos()
+    {
+        _syncingBasicCombos = true;
+        try
+        {
+            SelectComboByTag(ModeComboBox, ViewModel.Mode);
+            SelectComboByTag(LogLevelComboBox, ViewModel.LogLevel);
+        }
+        finally
+        {
+            _syncingBasicCombos = false;
+        }
+    }
+
+    private static void SelectComboByTag(ComboBox combo, string value)
+    {
+        foreach (var item in combo.Items)
+        {
+            if (item is ComboBoxItem cbi && string.Equals(cbi.Tag as string, value, StringComparison.OrdinalIgnoreCase))
+            {
+                combo.SelectedItem = cbi;
+                return;
+            }
+        }
+
+        if (combo.Items.Count > 0)
+        {
+            combo.SelectedIndex = 0;
+        }
+    }
+
+    private void ModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncingBasicCombos && ModeComboBox.SelectedItem is ComboBoxItem { Tag: string tag })
+        {
+            ViewModel.Mode = tag;
+        }
+    }
+
+    private void LogLevelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncingBasicCombos && LogLevelComboBox.SelectedItem is ComboBoxItem { Tag: string tag })
+        {
+            ViewModel.LogLevel = tag;
+        }
     }
 }

@@ -14,8 +14,14 @@ public sealed class WinUiThemeService : IThemeService
 
     public void Attach(Window window, FrameworkElement rootElement)
     {
+        if (_rootElement is not null)
+        {
+            _rootElement.ActualThemeChanged -= OnRootActualThemeChanged;
+        }
+
         _window = window ?? throw new ArgumentNullException(nameof(window));
         _rootElement = rootElement ?? throw new ArgumentNullException(nameof(rootElement));
+        _rootElement.ActualThemeChanged += OnRootActualThemeChanged;
         ApplyTheme(CurrentTheme);
     }
 
@@ -35,6 +41,23 @@ public sealed class WinUiThemeService : IThemeService
         };
 
         _rootElement.RequestedTheme = elementTheme;
+        UpdateTitleBarColors(elementTheme);
+    }
+
+    private void OnRootActualThemeChanged(FrameworkElement sender, object args)
+    {
+        if (CurrentTheme == ThemeMode.System)
+        {
+            UpdateTitleBarColors(ElementTheme.Default);
+        }
+    }
+
+    private void UpdateTitleBarColors(ElementTheme elementTheme)
+    {
+        if (_rootElement is null || _window is null)
+        {
+            return;
+        }
 
         var effectiveDark = elementTheme == ElementTheme.Dark
             || (elementTheme == ElementTheme.Default && _rootElement.ActualTheme == ElementTheme.Dark);
@@ -42,6 +65,24 @@ public sealed class WinUiThemeService : IThemeService
         var titleBar = _window.AppWindow.TitleBar;
         titleBar.ButtonBackgroundColor = Colors.Transparent;
         titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        titleBar.ButtonForegroundColor = effectiveDark ? Colors.White : Windows.UI.Color.FromArgb(255, 31, 41, 55);
+
+        if (effectiveDark)
+        {
+            titleBar.ButtonForegroundColor = Windows.UI.Color.FromArgb(255, 230, 232, 238);
+            titleBar.ButtonInactiveForegroundColor = Windows.UI.Color.FromArgb(255, 138, 147, 166);
+            titleBar.ButtonHoverForegroundColor = Colors.White;
+            titleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(28, 255, 255, 255);
+            titleBar.ButtonPressedForegroundColor = Colors.White;
+            titleBar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(46, 255, 255, 255);
+        }
+        else
+        {
+            titleBar.ButtonForegroundColor = Windows.UI.Color.FromArgb(255, 31, 41, 55);
+            titleBar.ButtonInactiveForegroundColor = Windows.UI.Color.FromArgb(255, 95, 108, 130);
+            titleBar.ButtonHoverForegroundColor = Windows.UI.Color.FromArgb(255, 17, 24, 39);
+            titleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(18, 0, 0, 0);
+            titleBar.ButtonPressedForegroundColor = Windows.UI.Color.FromArgb(255, 17, 24, 39);
+            titleBar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(32, 0, 0, 0);
+        }
     }
 }

@@ -89,20 +89,15 @@ public sealed partial class TemplatesViewModel : ObservableObject, IDisposable
 
         try
         {
+            var prevHasCustom = HasCustomTemplates;
             var list = _engine.ListTemplates();
-            Builtins.Clear();
-            foreach (var b in list.Builtins)
-            {
-                Builtins.Add(b);
-            }
+            CollectionSync.ReconcileByKey(Builtins, list.Builtins, b => b.Preset);
+            CollectionSync.ReconcileByKey(CustomTemplates, list.Custom, c => c.Id);
 
-            CustomTemplates.Clear();
-            foreach (var c in list.Custom)
+            if (prevHasCustom != HasCustomTemplates)
             {
-                CustomTemplates.Add(c);
+                OnPropertyChanged(nameof(HasCustomTemplates));
             }
-
-            OnPropertyChanged(nameof(HasCustomTemplates));
         }
         catch (SwiftSubEngineException ex)
         {
@@ -306,29 +301,10 @@ public sealed partial class TemplatesViewModel : ObservableObject, IDisposable
         EditorName = snap.Name;
         EditorBasePreset = snap.BasePreset;
 
-        EditorGroups.Clear();
-        foreach (var g in snap.Groups)
-        {
-            EditorGroups.Add(g);
-        }
-
-        EnabledModules.Clear();
-        foreach (var m in snap.EnabledModules)
-        {
-            EnabledModules.Add(m);
-        }
-
-        EditorRuleSets.Clear();
-        foreach (var rs in snap.RuleSets)
-        {
-            EditorRuleSets.Add(rs);
-        }
-
-        EditorManualRules.Clear();
-        foreach (var mr in snap.ManualRules)
-        {
-            EditorManualRules.Add(mr);
-        }
+        CollectionSync.ReconcileByKey(EditorGroups, snap.Groups, g => g.Name, StringComparer.Ordinal);
+        CollectionSync.ReconcileSequence(EnabledModules, snap.EnabledModules);
+        CollectionSync.ReconcileByKey(EditorRuleSets, snap.RuleSets, r => r.Id, StringComparer.Ordinal);
+        CollectionSync.ReconcileByKey(EditorManualRules, snap.ManualRules, m => m.Index);
     }
 
     public void Dispose()
