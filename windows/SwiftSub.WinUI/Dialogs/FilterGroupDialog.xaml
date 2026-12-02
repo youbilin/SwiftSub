@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.FilterGroupDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="按条件筛选组"
+    PrimaryButtonText="保存筛选组"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <ScrollViewer MaxHeight="500">
+        <StackPanel Width="480" Spacing="12">
+            <TextBox
+                x:Name="GroupNameBox"
+                Header="筛选组名称"
+                PlaceholderText="例如：香港高速 / 日本节点" />
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="按地区筛选（18 个内置地区，可多选）" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                <Grid x:Name="RegionsGrid" ColumnSpacing="6" RowSpacing="4" />
+            </StackPanel>
+
+            <TextBox
+                x:Name="SourcesBox"
+                Header="限定订阅来源（可选，逗号分隔）"
+                PlaceholderText="留空表示匹配全部来源" />
+
+            <TextBox
+                x:Name="IncludeKeywordsBox"
+                Header="包含关键词（可选，逗号分隔）"
+                PlaceholderText="例如：IPLC, IEPL, BGP" />
+
+            <TextBox
+                x:Name="ExcludeKeywordsBox"
+                Header="排除关键词（可选，逗号分隔）"
+                PlaceholderText="例如：倍率, 过期, 剩余流量" />
+
+            <InfoBar
+                x:Name="ErrorBar"
+                Severity="Error"
+                IsClosable="False"
+                IsOpen="False" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

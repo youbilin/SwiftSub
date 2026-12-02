@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.EditSavedNodeDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="编辑节点"
+    PrimaryButtonText="应用"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="420" Spacing="10">
+        <TextBox x:Name="NameBox" Header="节点名称" />
+        <TextBox
+            x:Name="ServerBox"
+            Header="服务器地址 (server)"
+            FontFamily="{StaticResource SwiftMonoFontFamily}" />
+        <TextBox
+            x:Name="PortBox"
+            Header="端口 (port)"
+            FontFamily="{StaticResource SwiftMonoFontFamily}" />
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+    </StackPanel>
+</ContentDialog>

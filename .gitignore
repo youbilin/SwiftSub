@@ -6,3 +6,8 @@
 .DS_Store
 .ace-tool/
 /*.png
+.vs/
+*.user
+windows/**/bin/
+windows/**/obj/
+windows/SwiftSub.Native/Native/

@@ -17,19 +17,38 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.99.0'
           components: rustfmt, clippy
+
       - uses: Swatinem/rust-cache@v2
-      - name: Format
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install uniffi-bindgen-cs (v0.12.0+v0.32.0)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command uniffi-bindgen-cs -ErrorAction SilentlyContinue)) {
+            cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.12.0+v0.32.0 --locked
+          }
+          uniffi-bindgen-cs --version
+
+      - name: Rust Format
         run: cargo fmt --all -- --check
-      - name: Clippy
+
+      - name: Rust Clippy
         run: scripts/cargo-msvc.bat clippy --workspace --all-targets --locked -- -D warnings
-      - name: Functional regression
+
+      - name: Rust Workspace Tests (core, fetch, store, server, engine, ffi, app)
         run: scripts/cargo-msvc.bat test --workspace --locked
+
       - name: Generate and measure 100-node presets
         run: scripts/cargo-msvc.bat run --release --locked -p swiftsub-core --example benchmark -- target/validation/profiles
+
       - name: Mihomo configuration validation
         shell: pwsh
         run: |
@@ -41,7 +60,20 @@ jobs:
           Invoke-WebRequest 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat' -OutFile "$validationDir/GeoIP.dat"
           $mihomoPath = (Get-ChildItem $validationDir -Filter '*.exe').FullName
           python scripts/validate-presets.py --mihomo $mihomoPath --data-dir $validationDir --profiles target/validation/profiles
-      - name: Desktop release build
-        run: scripts/cargo-msvc.bat build --release --locked -p swiftsub-app
-      - name: Desktop startup and restart smoke test
-        run: python scripts/validate-desktop-smoke.py --binary target/release/swiftsub.exe
+
+      - name: Build swiftsub_ffi.dll and check C# binding drift
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-ffi.ps1 -Configuration Release -Arch x64 -CheckDrift
+
+      - name: Build WinUI 3 solution (Release x64)
+        run: dotnet build windows/SwiftSub.slnx -c Release -p:Platform=x64
+
+      - name: Run C# real-DLL integration, ViewModel & migration tests
+        run: dotnet test windows/SwiftSub.Tests/SwiftSub.Tests.csproj -c Release -p:Platform=x64 --no-build --logger "console;verbosity=normal"
+
+      - name: Publish self-contained WinUI 3 binary
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-winui.ps1 -Arch x64 -SkipInstaller
+
+      - name: Desktop startup and restart smoke test (WinUI 3 swiftsub.exe)
+        run: python scripts/validate-desktop-smoke.py --binary dist/publish/win-x64/swiftsub.exe

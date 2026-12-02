@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="SwiftSub.WinUI.Views.Settings.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:settings="using:SwiftSub.WinUI.Views.Settings">
+
+    <Grid RowDefinitions="Auto,*" Padding="16,12,16,16" RowSpacing="12">
+        <!-- 4-Tab Settings Top Bar -->
+        <Border
+            Grid.Row="0"
+            Background="{ThemeResource SwiftSurfaceCardBrush}"
+            BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="12,8">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton x:Name="BasicDnsTab" Content="基础与 DNS" Style="{StaticResource SwiftSegmentButtonStyle}" Click="BasicDnsTab_Click" />
+                <ToggleButton x:Name="RuleSourcesTab" Content="规则来源" Style="{StaticResource SwiftSegmentButtonStyle}" Click="RuleSourcesTab_Click" />
+                <ToggleButton x:Name="TemplatesTab" Content="模板" Style="{StaticResource SwiftSegmentButtonStyle}" Click="TemplatesTab_Click" />
+                <ToggleButton x:Name="AppUpdateTab" Content="应用与更新" Style="{StaticResource SwiftSegmentButtonStyle}" Click="AppUpdateTab_Click" />
+            </StackPanel>
+        </Border>
+
+        <!-- All 4 Live Settings Sub-Views -->
+        <Grid Grid.Row="1">
+            <settings:BasicDnsSettingsView x:Name="BasicDnsView" Visibility="Visible" />
+            <settings:RuleSourcesSettingsView x:Name="RuleSourcesView" Visibility="Collapsed" />
+            <settings:TemplatesSettingsView x:Name="TemplatesView" Visibility="Collapsed" />
+            <settings:AppAndUpdateSettingsView x:Name="AppUpdateView" Visibility="Collapsed" />
+        </Grid>
+    </Grid>
+</Page>

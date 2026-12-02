@@ -5,6 +5,8 @@ members = [
     "crates/swiftsub-fetch",
     "crates/swiftsub-store",
     "crates/swiftsub-server",
+    "crates/swiftsub-engine",
+    "crates/swiftsub-ffi",
     "crates/swiftsub-app",
 ]
 default-members = ["crates/swiftsub-core"]

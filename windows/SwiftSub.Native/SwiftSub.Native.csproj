@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeDllPath>Native\$(Platform)\swiftsub_ffi.dll</NativeDllPath>
+    <NativePdbPath>Native\$(Platform)\swiftsub_ffi.pdb</NativePdbPath>
+  </PropertyGroup>
+
+  <!-- Only rebuild Rust FFI when DLL is missing, in Release/CI, or when -p:RebuildRust=true is passed -->
+  <Target Name="BuildRustFfi"
+          BeforeTargets="BeforeBuild;AssignTargetPaths"
+          Condition="!Exists('$(NativeDllPath)') Or '$(Configuration)' == 'Release' Or '$(RebuildRust)' == 'true'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\build-ffi.ps1&quot; -Configuration $(Configuration) -Arch $(Platform)" />
+  </Target>
+
+  <ItemGroup>
+    <Content Include="$(NativeDllPath)"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="swiftsub_ffi.dll" />
+  </ItemGroup>
+
+  <Target Name="IncludeNativePdb"
+          AfterTargets="BuildRustFfi"
+          BeforeTargets="AssignTargetPaths"
+          Condition="'$(Configuration)' == 'Debug' And Exists('$(NativePdbPath)')">
+    <ItemGroup>
+      <Content Include="$(NativePdbPath)"
+               CopyToOutputDirectory="PreserveNewest"
+               Link="swiftsub_ffi.pdb" />
+    </ItemGroup>
+  </Target>
+</Project>

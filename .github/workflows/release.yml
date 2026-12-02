@@ -14,62 +14,63 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.99.0'
           components: rustfmt, clippy
+
       - uses: Swatinem/rust-cache@v2
 
-      - name: Format check
-        run: cargo fmt --all -- --check
-      - name: Strict Clippy
-        run: scripts/cargo-msvc.bat clippy --workspace --all-targets --locked -- -D warnings
-      - name: Full workspace tests
-        run: scripts/cargo-msvc.bat test --workspace --locked
-      - name: Build release binary
-        run: scripts/cargo-msvc.bat build --release --locked -p swiftsub-app
-      - name: Desktop startup/restart smoke test
-        run: python scripts/validate-desktop-smoke.py --binary target/release/swiftsub.exe
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
 
-      - name: Build Windows Setup installer and SHA-256 checksums
+      - name: Install uniffi-bindgen-cs (v0.12.0+v0.32.0)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command uniffi-bindgen-cs -ErrorAction SilentlyContinue)) {
+            cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.12.0+v0.32.0 --locked
+          }
+
+      - name: Rust Format check
+        run: cargo fmt --all -- --check
+
+      - name: Rust Strict Clippy
+        run: scripts/cargo-msvc.bat clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Full Rust workspace tests
+        run: scripts/cargo-msvc.bat test --workspace --locked
+
+      - name: Build FFI, WinUI 3 & run real-DLL xUnit suite
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-ffi.ps1 -Configuration Release -Arch x64 -CheckDrift
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build windows/SwiftSub.slnx -c Release -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test windows/SwiftSub.Tests/SwiftSub.Tests.csproj -c Release -p:Platform=x64 --no-build --logger "console;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish WinUI 3 & Build Inno Setup 6 installer
         shell: pwsh
         run: |
           $rawTag = if ($env:GITHUB_REF_NAME -and $env:GITHUB_REF_NAME.StartsWith('v')) {
             $env:GITHUB_REF_NAME
           } else {
-            "v" + ((Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value)
+            "v2.0.0"
           }
           $ver = $rawTag.TrimStart('v')
 
-          $iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
-          if (-not $iscc) {
-            $defaultPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-            if (Test-Path $defaultPath) {
-              $iscc = $defaultPath
-            } else {
-              choco install innosetup -y --no-progress
-              $iscc = $defaultPath
-            }
-          }
-          if (-not (Test-Path $iscc)) {
-            throw "Inno Setup compiler (ISCC.exe) not found"
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
           }
 
-          $dist = Join-Path $PWD "dist"
-          if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
-          New-Item -ItemType Directory -Force -Path $dist | Out-Null
-
-          & $iscc "/DMyAppVersion=$ver" "installer/swiftsub.iss"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-winui.ps1 -Version $ver -Arch x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $setup = Join-Path $dist "SwiftSub-v$ver-windows-x64-Setup.exe"
-          if (-not (Test-Path $setup)) {
-            throw "Expected installer not found: $setup"
-          }
-
-          $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
-          "$hash  $(Split-Path -Leaf $setup)" | Out-File -FilePath (Join-Path $dist "SHA256SUMS.txt") -Encoding ascii
-          Get-Content (Join-Path $dist "SHA256SUMS.txt")
+      - name: Desktop startup/restart smoke test on published binary
+        run: python scripts/validate-desktop-smoke.py --binary dist/publish/win-x64/swiftsub.exe
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.AddSourceDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="添加节点或订阅"
+    PrimaryButtonText="导入"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="480" Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="粘贴剪贴板" Click="PasteClipboard_Click" />
+            <Button Content="从 YAML 文件提取" Click="PickYamlFile_Click" />
+            <Border
+                Background="{ThemeResource SwiftBrandAccentSoftBrush}"
+                CornerRadius="6"
+                Padding="8,4"
+                VerticalAlignment="Center">
+                <TextBlock
+                    x:Name="DetectSummaryText"
+                    Text="支持订阅链接、节点分享链接、Base64 或 Clash YAML"
+                    FontSize="11"
+                    Foreground="{ThemeResource SwiftBrandAccentBrush}" />
+            </Border>
+        </StackPanel>
+
+        <TextBox
+            x:Name="RawInputBox"
+            Height="180"
+            AcceptsReturn="True"
+            TextWrapping="Wrap"
+            ScrollViewer.VerticalScrollBarVisibility="Auto"
+            FontFamily="{StaticResource SwiftMonoFontFamily}"
+            FontSize="12"
+            PlaceholderText="粘贴订阅 URL、ss:// / trojan:// / vless:// / hy2:// 节点链接或 YAML 内容… (Ctrl+Enter 导入)"
+            TextChanged="RawInputBox_TextChanged"
+            PreviewKeyDown="RawInputBox_PreviewKeyDown" />
+
+        <TextBox
+            x:Name="CustomNameBox"
+            Header="自定义来源名称（可选）"
+            PlaceholderText="留空自动识别订阅或导入名称" />
+
+        <InfoBar
+            x:Name="ErrorBar"
+            Severity="Error"
+            IsClosable="False"
+            IsOpen="False" />
+    </StackPanel>
+</ContentDialog>

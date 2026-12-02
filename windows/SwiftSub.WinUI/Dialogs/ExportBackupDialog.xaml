@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.ExportBackupDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="导出完整备份 (.ssbak)"
+    PrimaryButtonText="选择导出位置"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="420" Spacing="10">
+        <TextBlock
+            Text="备份包含 SQLite 数据库（订阅、模板、设置、历史版本）及所有 configs/*.yaml 配置文件。推荐设置口令以启用 Argon2 + ChaCha20 端到端加密。"
+            FontSize="12"
+            TextWrapping="Wrap"
+            Foreground="{ThemeResource SwiftTextMutedBrush}" />
+
+        <PasswordBox
+            x:Name="PassphraseBox"
+            Header="加密口令（留空则导出明文备份）"
+            PlaceholderText="可选：输入备份加密口令" />
+
+        <PasswordBox
+            x:Name="ConfirmPassphraseBox"
+            Header="确认口令"
+            PlaceholderText="再次输入以确认" />
+
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+    </StackPanel>
+</ContentDialog>

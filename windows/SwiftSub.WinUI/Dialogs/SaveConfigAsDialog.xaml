@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.SaveConfigAsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="存为新配置"
+    PrimaryButtonText="保存"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="400" Spacing="10">
+        <TextBox
+            x:Name="ConfigNameBox"
+            Header="新配置名称"
+            PlaceholderText="例如：主力分流配置" />
+        <InfoBar
+            x:Name="ErrorBar"
+            Severity="Error"
+            IsClosable="False"
+            IsOpen="False" />
+    </StackPanel>
+</ContentDialog>

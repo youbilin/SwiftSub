@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.SavedNodeImportDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="从订阅源同步节点"
+    PrimaryButtonText="开始同步"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="460" Spacing="12">
+        <TextBlock
+            Text="选择已有订阅源，将其最新节点增量合入当前正在编辑的 YAML 配置中："
+            FontSize="12"
+            TextWrapping="Wrap"
+            Foreground="{ThemeResource SwiftTextMutedBrush}" />
+
+        <ComboBox
+            x:Name="SourceComboBox"
+            Header="订阅来源"
+            HorizontalAlignment="Stretch"
+            PlaceholderText="选择一个订阅源…" />
+
+        <CheckBox
+            x:Name="ReplaceRemovedCheckBox"
+            Content="同步移除该来源中已下线的旧节点"
+            IsChecked="False" />
+
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+    </StackPanel>
+</ContentDialog>

@@ -1,0 +1,23 @@
+[package]
+name = "swiftsub-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "swiftsub_ffi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+swiftsub-core = { path = "../swiftsub-core" }
+swiftsub-engine = { path = "../swiftsub-engine" }
+swiftsub-fetch = { path = "../swiftsub-fetch" }
+swiftsub-server = { path = "../swiftsub-server" }
+swiftsub-store = { path = "../swiftsub-store" }
+thiserror.workspace = true
+uniffi = "=0.32.0"
+
+[dev-dependencies]
+tempfile = "3"

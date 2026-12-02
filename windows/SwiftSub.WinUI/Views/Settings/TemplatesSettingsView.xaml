@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="SwiftSub.WinUI.Views.Settings.TemplatesSettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:h="using:SwiftSub.WinUI.Helpers"
+    xmlns:models="using:SwiftSub.Native.Models">
+
+    <Grid RowDefinitions="Auto,*" RowSpacing="10">
+        <InfoBar
+            Grid.Row="0"
+            Severity="Error"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+        <!-- Mode A: Presets & Custom Templates List -->
+        <ScrollViewer
+            Grid.Row="1"
+            Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.IsEditorOpen), Mode=OneWay}">
+            <StackPanel Spacing="14">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Text="分流模板" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="一键切换内置预设，或基于预设/当前工作区创建可复用的自定义模板。" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="从当前工作区保存" Click="OpenFromCurrent_Click" />
+                    <Button Grid.Column="2" Content="+ 新建空白模板" Style="{StaticResource AccentButtonStyle}" Click="OpenBlank_Click" />
+                </Grid>
+
+                <!-- Builtin Presets -->
+                <TextBlock Text="内置预设模板" FontSize="13" FontWeight="SemiBold" />
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Builtins, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="8" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="models:BuiltinPresetCard">
+                            <Border
+                                Background="{ThemeResource SwiftSurfaceCardBrush}"
+                                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14,10">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Name}" FontSize="14" FontWeight="SemiBold" />
+                                        <Border
+                                            Background="{ThemeResource SwiftBrandAccentSoftBrush}"
+                                            CornerRadius="5"
+                                            Padding="7,2"
+                                            Visibility="{x:Bind h:UiFormat.Visible(IsSelected)}">
+                                            <TextBlock Text="使用中" FontSize="11" Foreground="{ThemeResource SwiftBrandAccentBrush}" />
+                                        </Border>
+                                    </StackPanel>
+
+                                    <Button
+                                        Grid.Column="1"
+                                        Content="复制为自定义"
+                                        Tag="{x:Bind Preset}"
+                                        Click="CopyPreset_Click" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Content="应用"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        IsEnabled="{x:Bind h:UiFormat.Not(IsSelected)}"
+                                        Tag="{x:Bind Preset}"
+                                        Click="ApplyPreset_Click" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+
+                <!-- Custom Templates -->
+                <TextBlock Text="自定义模板" FontSize="13" FontWeight="SemiBold" Margin="0,6,0,0" />
+                <TextBlock
+                    Text="暂无自定义模板，可点击上方「从当前工作区保存」或复制内置预设开始定制。"
+                    FontSize="12"
+                    Foreground="{ThemeResource SwiftTextMutedBrush}"
+                    Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasCustomTemplates), Mode=OneWay}" />
+
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.CustomTemplates, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="8" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="models:CustomTemplateCard">
+                            <Border
+                                Background="{ThemeResource SwiftSurfaceCardBrush}"
+                                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14,10">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{x:Bind Name}" FontSize="14" FontWeight="SemiBold" />
+                                            <Border
+                                                Background="{ThemeResource SwiftBrandAccentSoftBrush}"
+                                                CornerRadius="5"
+                                                Padding="7,2"
+                                                Visibility="{x:Bind h:UiFormat.Visible(IsSelected)}">
+                                                <TextBlock Text="使用中" FontSize="11" Foreground="{ThemeResource SwiftBrandAccentBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock
+                                            FontSize="12"
+                                            Foreground="{ThemeResource SwiftTextMutedBrush}">
+                                            <Run Text="{x:Bind GroupCount}" /><Run Text=" 个组 · " />
+                                            <Run Text="{x:Bind RuleSetCount}" /><Run Text=" 条规则集 · " />
+                                            <Run Text="{x:Bind ManualRuleCount}" /><Run Text=" 条手写规则" />
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <Button Grid.Column="1" Content="编辑" Tag="{x:Bind Id}" Click="EditCustomTemplate_Click" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Content="应用"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        IsEnabled="{x:Bind h:UiFormat.Not(IsSelected)}"
+                                        Tag="{x:Bind Id}"
+                                        Click="ApplyCustomTemplate_Click" />
+                                    <Button
+                                        Grid.Column="3"
+                                        Style="{StaticResource SwiftIconButtonStyle}"
+                                        Tag="{x:Bind Id}"
+                                        Click="DeleteCustomTemplate_Click"
+                                        ToolTipService.ToolTip="删除自定义模板">
+                                        <FontIcon Glyph="&#xE74D;" FontSize="13" Foreground="{ThemeResource SwiftDangerBrush}" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Mode B: Independent Accordion Template Editor -->
+        <Grid
+            Grid.Row="1"
+            RowDefinitions="Auto,*"
+            RowSpacing="12"
+            Visibility="{x:Bind h:UiFormat.Visible(ViewModel.IsEditorOpen), Mode=OneWay}">
+
+            <!-- Editor Top Bar -->
+            <Border
+                Grid.Row="0"
+                Background="{ThemeResource SwiftSurfaceCardBrush}"
+                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <Button Grid.Column="0" Click="CloseEditor_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <FontIcon Glyph="&#xE72B;" FontSize="12" />
+                            <TextBlock Text="返回列表" />
+                        </StackPanel>
+                    </Button>
+                    <TextBox
+                        Grid.Column="1"
+                        PlaceholderText="模板名称"
+                        Text="{x:Bind ViewModel.EditorName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button
+                        Grid.Column="2"
+                        Content="保存模板 (Ctrl+S)"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Command="{x:Bind ViewModel.SaveTemplateCommand}" />
+                </Grid>
+            </Border>
+
+            <!-- Editor Body -->
+            <ScrollViewer Grid.Row="1">
+                <StackPanel Spacing="12">
+                    <!-- Inline Create Group Bar -->
+                    <Border
+                        Background="{ThemeResource SwiftSurfaceCardBrush}"
+                        BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,170,Auto" ColumnSpacing="8">
+                                <TextBox
+                                    Grid.Column="0"
+                                    PlaceholderText="输入新策略组名称，如：科研学术 / 办公内网"
+                                    Text="{x:Bind ViewModel.NewGroupName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <ComboBox
+                                    x:Name="NewGroupKindCombo"
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    SelectedIndex="0"
+                                    SelectionChanged="NewGroupKindCombo_SelectionChanged">
+                                    <ComboBoxItem Content="手动选择 (select)" Tag="Select" />
+                                    <ComboBoxItem Content="自动测速 (url-test)" Tag="UrlTest" />
+                                    <ComboBoxItem Content="故障转移 (fallback)" Tag="Fallback" />
+                                    <ComboBoxItem Content="负载均衡 (load-balance)" Tag="LoadBalance" />
+                                </ComboBox>
+                                <Button
+                                    Grid.Column="2"
+                                    Content="+ 新建组"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Click="CreateEditorGroup_Click" />
+                            </Grid>
+
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="内置分流模块开关" FontSize="11" Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                                <StackPanel x:Name="BuiltinModulesChipsPanel" Orientation="Horizontal" Spacing="6" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Accordion Template Group Cards -->
+                    <StackPanel x:Name="TemplateGroupsHost" Spacing="8" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.ConfirmDeleteDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="确认删除配置"
+    PrimaryButtonText="确认删除"
+    CloseButtonText="取消"
+    DefaultButton="Close"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="420" Spacing="10">
+        <TextBlock
+            x:Name="MessageText"
+            TextWrapping="Wrap"
+            FontSize="14" />
+        <InfoBar
+            Severity="Warning"
+            IsClosable="False"
+            IsOpen="True"
+            Message="删除将同步移除磁盘上的 YAML 文件并立即撤销对应的本地 / 局域网订阅地址，已导入该链接的客户端将无法继续拉取。" />
+    </StackPanel>
+</ContentDialog>

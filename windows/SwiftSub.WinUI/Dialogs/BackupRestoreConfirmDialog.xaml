@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.BackupRestoreConfirmDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="确认从备份恢复"
+    PrimaryButtonText="暂存恢复（重启生效）"
+    CloseButtonText="取消"
+    DefaultButton="Close"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="440" Spacing="12">
+        <TextBlock x:Name="FilePathText" FontFamily="{StaticResource SwiftMonoFontFamily}" FontSize="11" TextWrapping="Wrap" Opacity="0.8" />
+
+        <StackPanel x:Name="PassphrasePanel" Spacing="6">
+            <PasswordBox
+                x:Name="PassphraseBox"
+                Header="备份口令（如为加密备份请输入，明文备份可留空）"
+                PlaceholderText="输入解密口令…" />
+            <Button Content="校验并预览备份内容" Click="InspectButton_Click" />
+        </StackPanel>
+
+        <Border
+            x:Name="PreviewBorder"
+            Visibility="Collapsed"
+            Background="{ThemeResource SwiftSurfaceInsetBrush}"
+            BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="12">
+            <StackPanel Spacing="4">
+                <TextBlock Text="备份内容概览" FontWeight="SemiBold" FontSize="13" />
+                <TextBlock x:Name="PreviewSummaryText" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <InfoBar
+            Severity="Informational"
+            IsClosable="False"
+            IsOpen="True"
+            Message="恢复操作将在下次启动应用时自动执行，原数据库 swiftsub.db 会安全备份为 .bak 文件，不会直接销毁。" />
+
+        <InfoBar
+            x:Name="ErrorBar"
+            Severity="Error"
+            IsClosable="False"
+            IsOpen="False" />
+    </StackPanel>
+</ContentDialog>

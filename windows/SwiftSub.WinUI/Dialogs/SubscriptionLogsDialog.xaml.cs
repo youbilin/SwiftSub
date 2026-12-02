@@ -1,0 +1,153 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using SwiftSub.Native.Models;
+using SwiftSub.ViewModels.Generator;
+using SwiftSub.WinUI.Helpers;
+
+namespace SwiftSub.WinUI.Dialogs;
+
+public sealed partial class SubscriptionLogsDialog : ContentDialog
+{
+    private readonly GeneratorViewModel _viewModel;
+
+    public SubscriptionLogsDialog(GeneratorViewModel viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+        _viewModel = viewModel;
+        InitializeComponent();
+        Reload();
+    }
+
+    private void Reload()
+    {
+        var snap = _viewModel.GetSubscriptionsAndLogs(40);
+        SubscriptionsListView.Items.Clear();
+
+        foreach (var sub in snap.Subscriptions)
+        {
+            SubscriptionsListView.Items.Add(BuildSubscriptionCard(sub));
+        }
+
+        if (snap.Subscriptions.Count == 0)
+        {
+            SubscriptionsListView.Items.Add(new TextBlock
+            {
+                Text = "暂无订阅源",
+                FontSize = 12,
+                Opacity = 0.65,
+            });
+        }
+
+        LogsListView.Items.Clear();
+        foreach (var log in snap.Logs)
+        {
+            var status = log.Ok ? "成功" : "失败";
+            LogsListView.Items.Add(new TextBlock
+            {
+                Text = $"[{UiFormat.FormatTimestamp(log.CreatedAt)}] {status} · {log.Message ?? "—"}",
+                FontFamily = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"],
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+    }
+
+    private Border BuildSubscriptionCard(SubscriptionHealth sub)
+    {
+        var panel = new StackPanel { Spacing = 6 };
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var title = new TextBlock
+        {
+            Text = $"{sub.Name} ({sub.NodeCount} 节点)",
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetColumn(title, 0);
+        header.Children.Add(title);
+
+        if (!string.IsNullOrWhiteSpace(sub.Url))
+        {
+            var refreshBtn = new Button
+            {
+                Content = sub.IsRefreshing ? "刷新中…" : "刷新",
+                IsEnabled = !sub.IsRefreshing,
+                Margin = new Thickness(6, 0, 0, 0),
+            };
+            refreshBtn.Click += (_, _) =>
+            {
+                _viewModel.RefreshSubscription(sub.Id);
+                Reload();
+            };
+            Grid.SetColumn(refreshBtn, 1);
+            header.Children.Add(refreshBtn);
+        }
+
+        var delBtn = new Button
+        {
+            Content = "删除",
+            Margin = new Thickness(6, 0, 0, 0),
+        };
+        delBtn.Click += (_, _) =>
+        {
+            _viewModel.DeleteSubscription(sub.Id);
+            Reload();
+        };
+        Grid.SetColumn(delBtn, 2);
+        header.Children.Add(delBtn);
+
+        panel.Children.Add(header);
+
+        if (sub.TrafficTotal > 0)
+        {
+            var used = sub.TrafficUpload + sub.TrafficDownload;
+            var pct = Math.Min(100.0, used * 100.0 / sub.TrafficTotal);
+            var bar = new ProgressBar
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = pct,
+                ShowError = pct >= 90.0,
+            };
+            panel.Children.Add(bar);
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"流量：{UiFormat.FormatBytes(used)} / {UiFormat.FormatBytes(sub.TrafficTotal)} ({pct:F1}%) · 到期：{UiFormat.FormatTimestamp(sub.ExpireAt)}",
+                FontSize = 11,
+                Opacity = 0.8,
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(sub.LastError))
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"最近错误：{sub.LastError}",
+                FontSize = 11,
+                Foreground = (Brush)Application.Current.Resources["SwiftDangerBrush"],
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+
+        return new Border
+        {
+            BorderBrush = (Brush)Application.Current.Resources["SwiftBorderSubtleBrush"],
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 8, 10, 8),
+            Margin = new Thickness(0, 2, 0, 2),
+            Child = panel,
+        };
+    }
+
+    private void ContentDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        args.Cancel = true;
+        _viewModel.RefreshAllSubscriptions();
+        Reload();
+    }
+}

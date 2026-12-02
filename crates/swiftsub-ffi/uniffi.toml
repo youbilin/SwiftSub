@@ -1,0 +1,4 @@
+[bindings.csharp]
+namespace = "SwiftSub.Native.Generated"
+cdylib_name = "swiftsub_ffi"
+access_modifier = "internal"

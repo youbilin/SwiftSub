@@ -40,7 +40,7 @@ def stop(process):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--binary", default="target/release/swiftsub.exe")
+    parser.add_argument("--binary", default="dist/publish/win-x64/swiftsub.exe")
     args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parent.parent
     binary = pathlib.Path(args.binary).resolve(strict=True)

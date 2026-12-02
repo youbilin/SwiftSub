@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="SwiftSub.WinUI.Views.Configs.ConfigsLibraryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:h="using:SwiftSub.WinUI.Helpers"
+    xmlns:models="using:SwiftSub.Native.Models">
+
+    <Grid RowDefinitions="Auto,Auto,*" Padding="16,12,16,16" RowSpacing="12">
+        <!-- Header Bar -->
+        <Border
+            Grid.Row="0"
+            Background="{ThemeResource SwiftSurfaceCardBrush}"
+            BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="16,10">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12">
+                <TextBlock
+                    Grid.Column="0"
+                    Text="我的配置"
+                    FontFamily="{StaticResource SwiftUiFontFamily}"
+                    FontSize="17"
+                    FontWeight="SemiBold"
+                    VerticalAlignment="Center" />
+
+                <Border
+                    Grid.Column="1"
+                    Background="{ThemeResource SwiftSurfaceInsetBrush}"
+                    CornerRadius="10"
+                    Padding="10,3"
+                    VerticalAlignment="Center">
+                    <TextBlock
+                        Text="{x:Bind ViewModel.ConfigCountText, Mode=OneWay}"
+                        FontSize="12"
+                        Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                </Border>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock
+                        Text="局域网导入"
+                        FontSize="13"
+                        Foreground="{ThemeResource SwiftTextMutedBrush}"
+                        VerticalAlignment="Center" />
+                    <ToggleSwitch
+                        MinWidth="0"
+                        OnContent=""
+                        OffContent=""
+                        Margin="0,0,-8,0"
+                        IsOn="{x:Bind ViewModel.LanEnabled, Mode=OneWay}"
+                        Toggled="LanEnabledToggle_Toggled"
+                        AutomationProperties.Name="开启局域网订阅导入" />
+                </StackPanel>
+
+                <Button
+                    Grid.Column="4"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Click="ImportYamlButton_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE8E5;" FontSize="13" />
+                        <TextBlock Text="导入 YAML" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Error Banner -->
+        <InfoBar
+            Grid.Row="1"
+            Severity="Error"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+            Closed="ErrorBar_Closed" />
+
+        <!-- Saved Config Cards List -->
+        <ScrollViewer Grid.Row="2">
+            <StackPanel Spacing="10">
+                <Border
+                    Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasConfigs), Mode=OneWay}"
+                    Background="{ThemeResource SwiftSurfaceCardBrush}"
+                    BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="32"
+                    HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="8" HorizontalAlignment="Center">
+                        <TextBlock
+                            Text="还没有保存任何配置"
+                            FontSize="15"
+                            FontWeight="SemiBold"
+                            HorizontalAlignment="Center" />
+                        <TextBlock
+                            Text="可在「生成」工作台点击保存，或点击右上角「导入 YAML」纳入已有配置文件管理。"
+                            FontSize="12"
+                            Foreground="{ThemeResource SwiftTextMutedBrush}"
+                            HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Configs, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="10" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="models:SavedConfigCard">
+                            <Border
+                                Background="{ThemeResource SwiftSurfaceCardBrush}"
+                                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="16,12">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                                    <!-- Card Details -->
+                                    <StackPanel Grid.Column="0" Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock
+                                                Text="{x:Bind Name}"
+                                                FontFamily="{StaticResource SwiftUiFontFamily}"
+                                                FontSize="15"
+                                                FontWeight="SemiBold"
+                                                VerticalAlignment="Center" />
+
+                                            <Border
+                                                Background="{ThemeResource SwiftBrandAccentSoftBrush}"
+                                                CornerRadius="5"
+                                                Padding="7,2"
+                                                VerticalAlignment="Center">
+                                                <TextBlock
+                                                    Text="{x:Bind h:UiFormat.ConfigKindLabel(IsGenerated)}"
+                                                    FontSize="11"
+                                                    Foreground="{ThemeResource SwiftBrandAccentBrush}" />
+                                            </Border>
+
+                                            <Border
+                                                Background="{ThemeResource SwiftSuccessBrush}"
+                                                CornerRadius="5"
+                                                Padding="7,2"
+                                                VerticalAlignment="Center"
+                                                Visibility="{x:Bind h:UiFormat.Visible(IsCurrentGenerated)}">
+                                                <TextBlock Text="当前" FontSize="11" Foreground="White" />
+                                            </Border>
+
+                                            <Border
+                                                Background="{ThemeResource SwiftDangerBgBrush}"
+                                                CornerRadius="5"
+                                                Padding="7,2"
+                                                VerticalAlignment="Center"
+                                                Visibility="{x:Bind h:UiFormat.Visible(InvalidYaml)}">
+                                                <TextBlock Text="YAML 异常" FontSize="11" Foreground="{ThemeResource SwiftDangerBrush}" />
+                                            </Border>
+                                        </StackPanel>
+
+                                        <StackPanel Orientation="Horizontal" Spacing="12">
+                                            <TextBlock
+                                                Text="{x:Bind SummaryText}"
+                                                FontSize="12"
+                                                Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                                            <TextBlock
+                                                Text="{x:Bind h:UiFormat.FormatTimestamp(UpdatedAt)}"
+                                                FontSize="12"
+                                                Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                                            <TextBlock
+                                                Text="{x:Bind PullStatus}"
+                                                FontSize="12"
+                                                Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <!-- Card Action Buttons -->
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Button
+                                            Content="编辑"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Tag="{x:Bind Id}"
+                                            Click="EditConfig_Click" />
+
+                                        <Button
+                                            Content="导入到 Clash"
+                                            Tag="{x:Bind Id}"
+                                            Click="ImportToClash_Click" />
+
+                                        <Button
+                                            Style="{StaticResource SwiftIconButtonStyle}"
+                                            Tag="{x:Bind Id}"
+                                            Click="CopyLocalUrl_Click"
+                                            Visibility="{x:Bind h:UiFormat.VisibleIfNotEmpty(LocalUrl)}"
+                                            ToolTipService.ToolTip="复制本机订阅地址"
+                                            AutomationProperties.Name="复制本机地址">
+                                            <FontIcon Glyph="&#xE71B;" FontSize="14" />
+                                        </Button>
+
+                                        <Button
+                                            Style="{StaticResource SwiftIconButtonStyle}"
+                                            Tag="{x:Bind Id}"
+                                            Click="ShowLanQr_Click"
+                                            Visibility="{x:Bind h:UiFormat.VisibleIfNotEmpty(LanUrl)}"
+                                            ToolTipService.ToolTip="局域网订阅地址与二维码"
+                                            AutomationProperties.Name="局域网二维码">
+                                            <FontIcon Glyph="&#xED14;" FontSize="14" />
+                                        </Button>
+
+                                        <Button
+                                            Style="{StaticResource SwiftIconButtonStyle}"
+                                            Tag="{x:Bind Id}"
+                                            Click="HistoryButton_Click"
+                                            ToolTipService.ToolTip="历史版本与回滚（最近 20 版）"
+                                            AutomationProperties.Name="查看历史版本">
+                                            <FontIcon Glyph="&#xE81C;" FontSize="14" />
+                                        </Button>
+
+                                        <Button
+                                            Style="{StaticResource SwiftIconButtonStyle}"
+                                            Tag="{x:Bind Id}"
+                                            Click="RotateToken_Click"
+                                            ToolTipService.ToolTip="轮换订阅链接 Token"
+                                            AutomationProperties.Name="轮换订阅链接">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                        </Button>
+
+                                        <Button
+                                            Style="{StaticResource SwiftIconButtonStyle}"
+                                            Tag="{x:Bind Id}"
+                                            Click="DeleteConfig_Click"
+                                            ToolTipService.ToolTip="删除此配置"
+                                            AutomationProperties.Name="删除配置">
+                                            <FontIcon Glyph="&#xE74D;" FontSize="14" Foreground="{ThemeResource SwiftDangerBrush}" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

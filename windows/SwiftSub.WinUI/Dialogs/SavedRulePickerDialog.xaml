@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.SavedRulePickerDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="添加规则到保存配置"
+    PrimaryButtonText="添加"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="540" Spacing="10">
+        <ComboBox
+            x:Name="TargetGroupCombo"
+            Header="目标策略组 / 动作"
+            HorizontalAlignment="Stretch" />
+
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <ToggleButton x:Name="CatalogBtn" Content="规则库多选" IsChecked="True" Click="CatalogBtn_Click" />
+            <ToggleButton x:Name="UrlBtn" Content="自定义规则集 URL" Click="UrlBtn_Click" />
+            <ToggleButton x:Name="ManualBtn" Content="手写单条规则" Click="ManualBtn_Click" />
+        </StackPanel>
+
+        <StackPanel x:Name="CatalogPanel" Spacing="6">
+            <TextBox x:Name="CatalogSearchBox" PlaceholderText="搜索内置规则集…" TextChanged="CatalogSearchBox_TextChanged" />
+            <ListView x:Name="CatalogListView" Height="260" SelectionMode="None" />
+        </StackPanel>
+
+        <StackPanel x:Name="UrlPanel" Spacing="6" Visibility="Collapsed">
+            <TextBox
+                x:Name="RuleUrlBox"
+                Header="规则集链接 (.mrs / .yaml / .list)"
+                FontFamily="{StaticResource SwiftMonoFontFamily}"
+                PlaceholderText="https://raw.githubusercontent.com/.../rule.mrs" />
+        </StackPanel>
+
+        <StackPanel x:Name="ManualPanel" Spacing="6" Visibility="Collapsed">
+            <TextBox
+                x:Name="ManualRuleBox"
+                Header="规则行（如 DOMAIN-SUFFIX,example.com,PROXY）"
+                FontFamily="{StaticResource SwiftMonoFontFamily}"
+                PlaceholderText="DOMAIN-SUFFIX,example.org,PROXY" />
+        </StackPanel>
+
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+    </StackPanel>
+</ContentDialog>

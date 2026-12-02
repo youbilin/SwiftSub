@@ -1,8 +1,12 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "2.0.0"
+#endif
+#ifndef PublishDir
+  #define PublishDir "..\dist\publish\win-x64"
 #endif
 
 [Setup]
+; Keep exact v1.1.0 AppId so v2.0.0 upgrades in-place without duplicate uninstall entries
 AppId={{7D2D6E48-4C46-4F1D-A6C2-58B3B8D8C101}
 AppName=SwiftSub
 AppVersion={#MyAppVersion}
@@ -38,7 +42,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "autostart"; Description: "Start SwiftSub silently in system tray on Windows login"; GroupDescription: "Startup:"; Flags: unchecked
 
 [Files]
-Source: "..\target\release\swiftsub.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Self-contained Unpackaged WinUI 3 + Rust swiftsub_ffi.dll + WinAppSDK runtime & PRI resources
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "installed.marker"; DestDir: "{app}"; DestName: ".installed"; Flags: ignoreversion
@@ -78,6 +83,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
+    // Remove autostart key only - NEVER delete %APPDATA%\SwiftSub user data
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'SwiftSub');
   end;
 end;

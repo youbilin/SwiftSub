@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="SwiftSub.WinUI.Dialogs.WorkspaceRulePickerDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="添加规则"
+    PrimaryButtonText="添加到此策略组"
+    CloseButtonText="关闭"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <StackPanel Width="560" Spacing="10">
+        <!-- 3-Tab Switcher: 规则库 / 自定义链接 / 手写规则 -->
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <ToggleButton x:Name="CatalogTabBtn" Content="内置规则库 (129)" IsChecked="True" Click="CatalogTab_Click" />
+            <ToggleButton x:Name="CustomUrlTabBtn" Content="自定义规则链接" Click="CustomUrlTab_Click" />
+            <ToggleButton x:Name="ManualTabBtn" Content="手写规则" Click="ManualTab_Click" />
+        </StackPanel>
+
+        <!-- Tab 1: Virtualized 129-Rule Catalog -->
+        <StackPanel x:Name="CatalogPanel" Spacing="8">
+            <Grid ColumnDefinitions="*,160" ColumnSpacing="8">
+                <TextBox
+                    x:Name="CatalogSearchBox"
+                    Grid.Column="0"
+                    PlaceholderText="搜索规则名称、ID 或来源…"
+                    TextChanged="CatalogFilter_Changed" />
+                <ComboBox
+                    x:Name="SourceFilterBox"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    SelectionChanged="SourceFilterBox_SelectionChanged" />
+            </Grid>
+
+            <CheckBox
+                x:Name="MoveExistingCheckBox"
+                Content="允许从其他策略组移入已归属规则"
+                IsChecked="True" />
+
+            <ListView
+                x:Name="CatalogListView"
+                Height="290"
+                SelectionMode="None" />
+        </StackPanel>
+
+        <!-- Tab 2: Custom Rule URL -->
+        <StackPanel x:Name="CustomUrlPanel" Spacing="8" Visibility="Collapsed">
+            <TextBox
+                x:Name="CustomUrlBox"
+                Header="规则集 URL（支持 .mrs / .yaml / .list）"
+                FontFamily="{StaticResource SwiftMonoFontFamily}"
+                PlaceholderText="https://raw.githubusercontent.com/.../rules.mrs" />
+            <TextBlock
+                Text="将自动识别格式与行为，并绑定到当前目标策略组。"
+                FontSize="12"
+                Foreground="{ThemeResource SwiftTextMutedBrush}" />
+        </StackPanel>
+
+        <!-- Tab 3: Manual Rule -->
+        <StackPanel x:Name="ManualPanel" Spacing="8" Visibility="Collapsed">
+            <TextBox
+                x:Name="ManualRuleBox"
+                Header="手写规则行"
+                FontFamily="{StaticResource SwiftMonoFontFamily}"
+                PlaceholderText="DOMAIN-SUFFIX,openai.com,AI 服务" />
+            <TextBlock
+                Text="省略目标策略组时会自动补全为当前策略组，支持 no-resolve 等后缀参数。"
+                FontSize="12"
+                Foreground="{ThemeResource SwiftTextMutedBrush}" />
+        </StackPanel>
+
+        <InfoBar
+            x:Name="ErrorBar"
+            Severity="Error"
+            IsClosable="False"
+            IsOpen="False" />
+    </StackPanel>
+</ContentDialog>
