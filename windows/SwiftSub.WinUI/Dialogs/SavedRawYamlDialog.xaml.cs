@@ -1,8 +1,10 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Configs;
 using SwiftSub.ViewModels.Services;
+using Windows.System;
 
 namespace SwiftSub.WinUI.Dialogs;
 
@@ -27,7 +29,18 @@ public sealed partial class SavedRawYamlDialog : ContentDialog
         YamlBox.Text = viewModel.GetRawYaml();
     }
 
-    private void FindNext_Click(object sender, RoutedEventArgs e)
+    private void FindBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            FindNext();
+        }
+    }
+
+    private void FindNext_Click(object sender, RoutedEventArgs e) => FindNext();
+
+    private void FindNext()
     {
         var query = FindBox.Text;
         if (string.IsNullOrEmpty(query))

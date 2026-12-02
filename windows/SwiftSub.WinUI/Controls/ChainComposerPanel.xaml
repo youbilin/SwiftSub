@@ -26,8 +26,9 @@
                     <ComboBox
                         x:Name="EntryComboBox"
                         Grid.Column="0"
-                        Header="入口节点（dialer-proxy）"
+                        Header="入口节点 (dialer-proxy)"
                         HorizontalAlignment="Stretch"
+                        VerticalAlignment="Bottom"
                         ItemsSource="{x:Bind ViewModel.AvailableChainNodes, Mode=OneWay}"
                         DisplayMemberPath="Name"
                         SelectedValuePath="Key"
@@ -37,7 +38,7 @@
                     <Button
                         Grid.Column="1"
                         VerticalAlignment="Bottom"
-                        Margin="0,0,0,2"
+                        Margin="0,0,0,1"
                         Command="{x:Bind ViewModel.SwapChainEndpointsCommand}"
                         ToolTipService.ToolTip="互换入口与出口节点"
                         AutomationProperties.Name="互换入口与出口">
@@ -47,8 +48,9 @@
                     <ComboBox
                         x:Name="LandingComboBox"
                         Grid.Column="2"
-                        Header="出口节点（最终落地）"
+                        Header="出口节点 (最终落地)"
                         HorizontalAlignment="Stretch"
+                        VerticalAlignment="Bottom"
                         ItemsSource="{x:Bind ViewModel.AvailableChainNodes, Mode=OneWay}"
                         DisplayMemberPath="Name"
                         SelectedValuePath="Key"

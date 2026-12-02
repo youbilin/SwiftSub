@@ -10,8 +10,12 @@
     PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <ScrollViewer MaxHeight="500">
-        <StackPanel Width="480" Spacing="12">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+    </ContentDialog.Resources>
+
+    <ScrollViewer MaxHeight="330">
+        <StackPanel Width="540" Spacing="12" Padding="0,0,14,0">
             <TextBox
                 x:Name="GroupNameBox"
                 Header="筛选组名称"

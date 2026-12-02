@@ -273,15 +273,15 @@
                                     CornerRadius="8"
                                     Padding="12">
                                     <StackPanel Spacing="10">
-                                        <Grid ColumnDefinitions="*,170,Auto,Auto" ColumnSpacing="8">
-                                            <TextBox
-                                                Grid.Column="0"
-                                                PlaceholderText="输入新策略组名称，如：流媒体 / 办公专线"
-                                                PreviewKeyDown="NewGroupName_PreviewKeyDown"
-                                                Text="{x:Bind ViewModel.NewGroupName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBox
+                                            PlaceholderText="输入新策略组名称，如：流媒体 / 办公专线"
+                                            PreviewKeyDown="NewGroupName_PreviewKeyDown"
+                                            Text="{x:Bind ViewModel.NewGroupName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                             <ComboBox
                                                 x:Name="NewGroupKindCombo"
-                                                Grid.Column="1"
+                                                Grid.Column="0"
                                                 HorizontalAlignment="Stretch"
                                                 SelectedIndex="0"
                                                 SelectionChanged="NewGroupKindCombo_SelectionChanged">
@@ -291,12 +291,12 @@
                                                 <ComboBoxItem Content="负载均衡 (load-balance)" Tag="LoadBalance" />
                                             </ComboBox>
                                             <Button
-                                                Grid.Column="2"
+                                                Grid.Column="1"
                                                 Content="创建组"
                                                 Style="{StaticResource AccentButtonStyle}"
                                                 Command="{x:Bind ViewModel.CreatePolicyGroupCommand}" />
                                             <Button
-                                                Grid.Column="3"
+                                                Grid.Column="2"
                                                 Content="+ 按条件筛选组…"
                                                 Click="OpenNewFilterGroup_Click" />
                                         </Grid>

@@ -34,7 +34,7 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
 
         SourceFilterBox.SelectedIndex = 0;
         _initializingSources = false;
-        ReloadCatalog();
+        Loaded += (_, _) => ReloadCatalog();
     }
 
     private void CatalogTab_Click(object sender, RoutedEventArgs e) => SetActiveTab(0);

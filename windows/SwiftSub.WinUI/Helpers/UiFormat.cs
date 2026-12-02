@@ -48,6 +48,16 @@ public static class UiFormat
     public static string ExpandChevronGlyph(bool expanded) =>
         expanded ? "\uE70D" : "\uE76C"; // ChevronDown : ChevronRight
 
+    public static string GroupKindLabel(GroupKind kind) => kind switch
+    {
+        GroupKind.Select => "\u624B\u52A8\u9009\u62E9",
+        GroupKind.UrlTest => "\u81EA\u52A8\u6D4B\u901F",
+        GroupKind.Fallback => "\u6545\u969C\u8F6C\u79FB",
+        GroupKind.LoadBalance => "\u8D1F\u8F7D\u5747\u8861",
+        GroupKind.Relay => "\u94FE\u5F0F\u8F6C\u53D1",
+        _ => "\u624B\u52A8\u9009\u62E9",
+    };
+
     public static string UndoTooltip(string? label) =>
         string.IsNullOrWhiteSpace(label) ? "撤销 (Ctrl+Z)" : $"撤销：{label} (Ctrl+Z)";
 

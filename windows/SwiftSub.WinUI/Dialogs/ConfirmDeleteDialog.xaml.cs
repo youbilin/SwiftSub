@@ -4,9 +4,25 @@ namespace SwiftSub.WinUI.Dialogs;
 
 public sealed partial class ConfirmDeleteDialog : ContentDialog
 {
-    public ConfirmDeleteDialog(string configName)
+    public ConfirmDeleteDialog(
+        string itemName,
+        string? title = null,
+        string? message = null,
+        string? warning = null)
     {
         InitializeComponent();
-        MessageText.Text = $"确定要永久删除配置「{configName}」吗？";
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            Title = title;
+        }
+
+        MessageText.Text = string.IsNullOrWhiteSpace(message)
+            ? $"确定要永久删除配置「{itemName}」吗？"
+            : message;
+
+        if (!string.IsNullOrWhiteSpace(warning))
+        {
+            WarningBar.Message = warning;
+        }
     }
 }

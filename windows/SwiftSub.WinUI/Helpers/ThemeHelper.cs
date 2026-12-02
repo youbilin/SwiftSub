@@ -14,7 +14,8 @@ public static class ThemeHelper
 {
     public static Brush? GetBrush(FrameworkElement? scope, string resourceKey)
     {
-        var themeKey = (scope?.ActualTheme ?? ElementTheme.Light) == ElementTheme.Dark ? "Dark" : "Light";
+        var effectiveTheme = ResolveEffectiveTheme(scope);
+        var themeKey = effectiveTheme == ElementTheme.Dark ? "Dark" : "Light";
 
         if (TryGetFromThemeDictionary(Application.Current.Resources, themeKey, resourceKey) is Brush themed)
         {
@@ -37,8 +38,31 @@ public static class ThemeHelper
         ArgumentNullException.ThrowIfNull(host);
 
         dialog.XamlRoot = host.XamlRoot;
-        dialog.RequestedTheme = host.ActualTheme;
+        dialog.RequestedTheme = ResolveEffectiveTheme(host);
         return dialog;
+    }
+
+    public static ElementTheme ResolveEffectiveTheme(FrameworkElement? scope)
+    {
+        if (scope is not null)
+        {
+            if (scope.RequestedTheme is ElementTheme.Dark or ElementTheme.Light)
+            {
+                return scope.RequestedTheme;
+            }
+
+            if (scope.IsLoaded)
+            {
+                return scope.ActualTheme;
+            }
+        }
+
+        if (App.Current?.MainWindow?.RootElement is { } root)
+        {
+            return root.ActualTheme;
+        }
+
+        return scope?.ActualTheme ?? ElementTheme.Light;
     }
 
     public static void KeepChecked(object sender)

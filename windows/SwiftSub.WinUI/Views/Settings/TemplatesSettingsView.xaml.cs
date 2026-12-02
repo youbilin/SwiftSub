@@ -20,14 +20,8 @@ public sealed partial class TemplatesSettingsView : UserControl
     {
         ViewModel = App.Current.Services.GetRequiredService<TemplatesViewModel>();
         InitializeComponent();
-        Loaded += (_, _) =>
-        {
-            ViewModel.RefreshList();
-            if (ViewModel.IsEditorOpen)
-            {
-                RenderEditorUi();
-            }
-        };
+        Loaded += TemplatesSettingsView_Loaded;
+        Unloaded += TemplatesSettingsView_Unloaded;
         ActualThemeChanged += (_, _) =>
         {
             if (ViewModel.IsEditorOpen)
@@ -35,6 +29,30 @@ public sealed partial class TemplatesSettingsView : UserControl
                 RenderEditorUi();
             }
         };
+    }
+
+    private void TemplatesSettingsView_Loaded(object sender, RoutedEventArgs e)
+    {
+        App.Current.ThemeService.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+        App.Current.ThemeService.EffectiveThemeChanged += OnEffectiveThemeChanged;
+        ViewModel.RefreshList();
+        if (ViewModel.IsEditorOpen)
+        {
+            RenderEditorUi();
+        }
+    }
+
+    private void TemplatesSettingsView_Unloaded(object sender, RoutedEventArgs e)
+    {
+        App.Current.ThemeService.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+    }
+
+    private void OnEffectiveThemeChanged(object? sender, ElementTheme theme)
+    {
+        if (ViewModel.IsEditorOpen)
+        {
+            RenderEditorUi();
+        }
     }
 
     private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
@@ -117,7 +135,14 @@ public sealed partial class TemplatesSettingsView : UserControl
         }
 
         var tpl = ViewModel.CustomTemplates.FirstOrDefault(t => t.Id == id);
-        var dialog = ThemeHelper.PrepareDialog(new ConfirmDeleteDialog(tpl?.Name ?? "自定义模板"), this);
+        var tplName = tpl?.Name ?? "自定义模板";
+        var dialog = ThemeHelper.PrepareDialog(
+            new ConfirmDeleteDialog(
+                itemName: tplName,
+                title: "确认删除自定义模板",
+                message: $"确定要删除自定义模板「{tplName}」吗？",
+                warning: "删除后将无法恢复该模板定义，但不会影响已保存到「我的配置」中的配置文件。"),
+            this);
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             ViewModel.DeleteCustomTemplate(id);
@@ -184,6 +209,8 @@ public sealed partial class TemplatesSettingsView : UserControl
         var insetBrush = ThemeHelper.GetBrush(this, "SwiftSurfaceInsetBrush");
         var subtleBorder = ThemeHelper.GetBrush(this, "SwiftBorderSubtleBrush");
         var expandedBorder = ThemeHelper.GetBrush(this, "SwiftBorderExpandedBrush");
+        var headerExpandedBg = ThemeHelper.GetBrush(this, "SwiftBrandAccentSoftBrush");
+        var mutedBrush = ThemeHelper.GetBrush(this, "SwiftTextMutedBrush");
         var mono = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"];
 
         foreach (var group in ViewModel.EditorGroups)
@@ -192,7 +219,7 @@ public sealed partial class TemplatesSettingsView : UserControl
             var groupName = group.Name;
 
             var cardPanel = new StackPanel();
-            var headerGrid = new Grid { Padding = new Thickness(12, 8, 12, 8), ColumnSpacing = 8 };
+            var headerGrid = new Grid { ColumnSpacing = 8 };
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -200,10 +227,12 @@ public sealed partial class TemplatesSettingsView : UserControl
 
             var expandBtn = new Button
             {
-                Content = isExpanded ? "▾" : "▸",
-                Padding = new Thickness(6, 2, 6, 2),
-                Background = null,
-                BorderThickness = new Thickness(0),
+                Style = (Style)Application.Current.Resources["SwiftIconButtonStyle"],
+                Content = new FontIcon
+                {
+                    Glyph = UiFormat.ExpandChevronGlyph(isExpanded),
+                    FontSize = 12,
+                },
             };
             expandBtn.Click += (_, _) =>
             {
@@ -215,6 +244,7 @@ public sealed partial class TemplatesSettingsView : UserControl
 
             var titleStack = new StackPanel
             {
+                Spacing = 2,
                 VerticalAlignment = VerticalAlignment.Center,
                 Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             };
@@ -231,9 +261,9 @@ public sealed partial class TemplatesSettingsView : UserControl
             });
             titleStack.Children.Add(new TextBlock
             {
-                Text = $"{group.Kind} · {group.RuleCount} 条规则",
-                FontSize = 11,
-                Opacity = 0.7,
+                Text = $"{UiFormat.GroupKindLabel(group.Kind)} · {group.RuleCount} 条规则",
+                FontSize = 12,
+                Foreground = mutedBrush,
             });
             Grid.SetColumn(titleStack, 1);
             headerGrid.Children.Add(titleStack);
@@ -255,7 +285,14 @@ public sealed partial class TemplatesSettingsView : UserControl
                 headerGrid.Children.Add(delBtn);
             }
 
-            cardPanel.Children.Add(headerGrid);
+            var headerBorder = new Border
+            {
+                Background = isExpanded ? headerExpandedBg : null,
+                CornerRadius = isExpanded ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(7),
+                Padding = new Thickness(10, 8, 10, 8),
+                Child = headerGrid,
+            };
+            cardPanel.Children.Add(headerBorder);
 
             if (isExpanded)
             {

@@ -10,7 +10,11 @@
     PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Width="560" Spacing="10">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">700</x:Double>
+    </ContentDialog.Resources>
+
+    <StackPanel Width="620" Spacing="10">
         <!-- 3-Tab Switcher: 规则库 / 自定义链接 / 手写规则 -->
         <StackPanel Orientation="Horizontal" Spacing="6">
             <ToggleButton x:Name="CatalogTabBtn" Content="内置规则库 (129)" IsChecked="True" Click="CatalogTab_Click" />
@@ -40,8 +44,16 @@
 
             <ListView
                 x:Name="CatalogListView"
-                Height="290"
-                SelectionMode="None" />
+                Height="200"
+                SelectionMode="None">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="2,2" />
+                        <Setter Property="MinHeight" Value="32" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
         </StackPanel>
 
         <!-- Tab 2: Custom Rule URL -->

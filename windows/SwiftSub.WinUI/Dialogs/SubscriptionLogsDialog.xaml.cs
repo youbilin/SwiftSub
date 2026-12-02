@@ -16,7 +16,7 @@ public sealed partial class SubscriptionLogsDialog : ContentDialog
         ArgumentNullException.ThrowIfNull(viewModel);
         _viewModel = viewModel;
         InitializeComponent();
-        Reload();
+        Loaded += (_, _) => Reload();
     }
 
     private void Reload()
@@ -78,7 +78,9 @@ public sealed partial class SubscriptionLogsDialog : ContentDialog
             Text = $"{sub.Name} ({sub.NodeCount} 节点)",
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
         };
+        ToolTipService.SetToolTip(title, title.Text);
         Grid.SetColumn(title, 0);
         header.Children.Add(title);
 
@@ -165,11 +167,11 @@ public sealed partial class SubscriptionLogsDialog : ContentDialog
 
         return new Border
         {
+            Background = ThemeHelper.GetBrush(this, "SwiftSurfaceInsetBrush"),
             BorderBrush = ThemeHelper.GetBrush(this, "SwiftBorderSubtleBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8, 10, 8),
-            Margin = new Thickness(0, 2, 0, 2),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 9, 12, 9),
             Child = panel,
         };
     }

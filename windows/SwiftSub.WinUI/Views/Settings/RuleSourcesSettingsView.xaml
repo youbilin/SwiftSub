@@ -6,7 +6,7 @@
     xmlns:h="using:SwiftSub.WinUI.Helpers">
 
     <ScrollViewer>
-        <StackPanel Spacing="14" MaxWidth="760" HorizontalAlignment="Left">
+        <StackPanel Spacing="14" Padding="0,0,4,16">
             <InfoBar
                 Severity="Error"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"

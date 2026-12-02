@@ -274,7 +274,7 @@
 
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="SwiftSub v2.0.0（WinUI 3 + Rust UniFFI 核心引擎）" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="SwiftSub v2.0.1（WinUI 3 + Rust UniFFI 核心引擎）" FontSize="13" FontWeight="SemiBold" />
                             <TextBlock Text="{x:Bind ViewModel.UpdateRepo, Mode=OneWay}" FontFamily="{StaticResource SwiftMonoFontFamily}" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
                         </StackPanel>
 

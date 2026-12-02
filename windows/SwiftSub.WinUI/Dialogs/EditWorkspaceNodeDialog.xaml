@@ -10,7 +10,11 @@
     PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Width="480" Spacing="10">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">620</x:Double>
+    </ContentDialog.Resources>
+
+    <StackPanel Width="540" Spacing="10">
         <TextBox
             x:Name="NameBox"
             Header="节点名称" />
@@ -18,7 +22,7 @@
         <TextBox
             x:Name="ProxyYamlBox"
             Header="节点完整 YAML 配置"
-            Height="260"
+            Height="210"
             AcceptsReturn="True"
             TextWrapping="NoWrap"
             ScrollViewer.VerticalScrollBarVisibility="Auto"

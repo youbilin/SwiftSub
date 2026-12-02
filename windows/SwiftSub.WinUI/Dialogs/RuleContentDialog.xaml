@@ -10,7 +10,11 @@
     PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Width="600" Spacing="10">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">700</x:Double>
+    </ContentDialog.Resources>
+
+    <StackPanel Width="620" Spacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
             <ToggleButton x:Name="EditModeToggle" Grid.Column="0" Content="编辑模式" Click="EditModeToggle_Click" />
             <TextBox
@@ -32,21 +36,30 @@
             x:Name="StatusText"
             Text="正在加载规则正文…"
             FontSize="12"
-            Foreground="{ThemeResource SwiftTextMutedBrush}" />
+            Foreground="{ThemeResource SwiftTextMutedBrush}"
+            TextWrapping="Wrap" />
 
         <!-- Virtualized Read-Only Line Viewer -->
         <ListView
             x:Name="ReadOnlyLinesList"
-            Height="340"
+            Height="250"
             SelectionMode="None"
             BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
             BorderThickness="1"
-            CornerRadius="6" />
+            CornerRadius="6">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="MinHeight" Value="22" />
+                    <Setter Property="Padding" Value="8,1" />
+                </Style>
+            </ListView.ItemContainerStyle>
+        </ListView>
 
         <!-- Edit Mode Monospace Editor -->
         <TextBox
             x:Name="EditContentBox"
-            Height="340"
+            Height="250"
             Visibility="Collapsed"
             AcceptsReturn="True"
             TextWrapping="NoWrap"

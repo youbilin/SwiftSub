@@ -224,10 +224,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        if (ThemeHelper.GetBrush(this, "SwiftBorderItemBrush") is { } itemBrush)
-        {
-            SplitterBar.Background = itemBrush;
-        }
+        SplitterBar.ClearValue(Border.BackgroundProperty);
         SplitterBar.Height = 44;
     }
 
@@ -263,10 +260,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
 
         _isDraggingSplitter = false;
         SplitterThumb.ReleasePointerCapture(e.Pointer);
-        if (ThemeHelper.GetBrush(this, "SwiftBorderItemBrush") is { } itemBrush)
-        {
-            SplitterBar.Background = itemBrush;
-        }
+        SplitterBar.ClearValue(Border.BackgroundProperty);
         SplitterBar.Height = 44;
         ViewModel.PersistSidebarWidth(SidebarColumn.ActualWidth, WorkbenchGrid.ActualWidth);
         e.Handled = true;
@@ -277,10 +271,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         if (_isDraggingSplitter)
         {
             _isDraggingSplitter = false;
-            if (ThemeHelper.GetBrush(this, "SwiftBorderItemBrush") is { } itemBrush)
-            {
-                SplitterBar.Background = itemBrush;
-            }
+            SplitterBar.ClearValue(Border.BackgroundProperty);
             SplitterBar.Height = 44;
             ViewModel.PersistSidebarWidth(SidebarColumn.ActualWidth, WorkbenchGrid.ActualWidth);
         }

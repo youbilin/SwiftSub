@@ -10,14 +10,19 @@
     PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">700</x:Double>
+    </ContentDialog.Resources>
+
     <StackPanel Width="620" Spacing="10">
-        <TextBlock x:Name="StatsText" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
+        <TextBlock x:Name="StatsText" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" TextWrapping="Wrap" />
 
         <InfoBar
             x:Name="WarningsBar"
             Severity="Warning"
             IsClosable="False"
             IsOpen="False"
+            Visibility="Collapsed"
             Title="生成提醒" />
 
         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -27,7 +32,7 @@
 
         <TextBox
             x:Name="ContentBox"
-            Height="380"
+            Height="250"
             IsReadOnly="True"
             AcceptsReturn="True"
             TextWrapping="NoWrap"

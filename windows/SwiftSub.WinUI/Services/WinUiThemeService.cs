@@ -9,8 +9,13 @@ public sealed class WinUiThemeService : IThemeService
 {
     private Window? _window;
     private FrameworkElement? _rootElement;
+    private ElementTheme _lastEffectiveTheme = ElementTheme.Light;
 
     public ThemeMode CurrentTheme { get; private set; } = ThemeMode.System;
+
+    public ElementTheme EffectiveTheme => _rootElement?.ActualTheme ?? ElementTheme.Light;
+
+    public event EventHandler<ElementTheme>? EffectiveThemeChanged;
 
     public void Attach(Window window, FrameworkElement rootElement)
     {
@@ -21,6 +26,7 @@ public sealed class WinUiThemeService : IThemeService
 
         _window = window ?? throw new ArgumentNullException(nameof(window));
         _rootElement = rootElement ?? throw new ArgumentNullException(nameof(rootElement));
+        _lastEffectiveTheme = _rootElement.ActualTheme;
         _rootElement.ActualThemeChanged += OnRootActualThemeChanged;
         ApplyTheme(CurrentTheme);
     }
@@ -42,13 +48,27 @@ public sealed class WinUiThemeService : IThemeService
 
         _rootElement.RequestedTheme = elementTheme;
         UpdateTitleBarColors(elementTheme);
+        NotifyIfEffectiveThemeChanged();
     }
 
     private void OnRootActualThemeChanged(FrameworkElement sender, object args)
     {
-        if (CurrentTheme == ThemeMode.System)
+        UpdateTitleBarColors(_rootElement?.RequestedTheme ?? ElementTheme.Default);
+        NotifyIfEffectiveThemeChanged();
+    }
+
+    private void NotifyIfEffectiveThemeChanged()
+    {
+        if (_rootElement is null)
         {
-            UpdateTitleBarColors(ElementTheme.Default);
+            return;
+        }
+
+        var current = _rootElement.ActualTheme;
+        if (current != _lastEffectiveTheme)
+        {
+            _lastEffectiveTheme = current;
+            EffectiveThemeChanged?.Invoke(this, current);
         }
     }
 

@@ -18,6 +18,7 @@
             Severity="Warning"
             IsClosable="False"
             IsOpen="False"
+            Visibility="Collapsed"
             Message="节点分享链接包含认证凭据，请勿公开传播给不信任的第三方。" />
 
         <Border

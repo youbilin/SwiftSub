@@ -113,6 +113,7 @@ public sealed class M5SettingsAndTrayTests
 
             using var rulesVm = new RuleSourcesSettingsViewModel(engine, shell);
             rulesVm.Load();
+            Assert.Equal("github", rulesVm.SelectedMirrorKey);
             rulesVm.SelectMirrorPreset("jsdelivr");
             rulesVm.SaveMirror();
             Assert.False(rulesVm.HasError);

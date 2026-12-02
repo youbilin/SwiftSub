@@ -12,18 +12,23 @@
     SecondaryButtonClick="ContentDialog_SecondaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Width="640" Spacing="10">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">700</x:Double>
+    </ContentDialog.Resources>
+
+    <StackPanel Width="620" Spacing="10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox
                 x:Name="FindBox"
                 Grid.Column="0"
-                PlaceholderText="在 YAML 中查找关键词…" />
+                PlaceholderText="在 YAML 中查找关键词… (Enter 查找)"
+                PreviewKeyDown="FindBox_PreviewKeyDown" />
             <Button Grid.Column="1" Content="查找下一处" Click="FindNext_Click" />
         </Grid>
 
         <TextBox
             x:Name="YamlBox"
-            Height="400"
+            Height="270"
             AcceptsReturn="True"
             TextWrapping="NoWrap"
             ScrollViewer.VerticalScrollBarVisibility="Auto"

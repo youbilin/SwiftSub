@@ -135,6 +135,11 @@ public sealed partial class RuleSourcesSettingsViewModel : ObservableObject, IDi
     private static string DetectMirrorKey(string url)
     {
         var trimmed = url.Trim().TrimEnd('/');
+        if (string.Equals(trimmed, "https://github.com/MetaCubeX/meta-rules-dat/raw/refs/heads/meta/geo", StringComparison.OrdinalIgnoreCase))
+        {
+            return "github";
+        }
+
         foreach (var preset in MirrorPresets)
         {
             if (!string.IsNullOrEmpty(preset.BaseUrl)

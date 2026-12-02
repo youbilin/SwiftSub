@@ -19,6 +19,7 @@ public partial class App : Application
 
     public IServiceProvider Services { get; }
     public MainWindow? MainWindow { get; private set; }
+    public WinUiThemeService ThemeService => _themeService;
 
     private readonly ISingleInstanceGuard _singleInstanceGuard;
     private readonly AppLaunchOptions _launchOptions;
@@ -96,7 +97,7 @@ public partial class App : Application
             DataDir: _dataDir,
             ExePath: exePath,
             DemoMode: _launchOptions.DemoMode,
-            AppVersion: "2.0.0"));
+            AppVersion: "2.0.1"));
 
         generatorVm.InitializeFromEngine();
         shellVm.SelectTab(_launchOptions.InitialTab);

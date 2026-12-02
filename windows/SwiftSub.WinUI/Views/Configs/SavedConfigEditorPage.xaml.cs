@@ -36,24 +36,31 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
         InitializeComponent();
         Loaded += SavedConfigEditorPage_Loaded;
         Unloaded += SavedConfigEditorPage_Unloaded;
-        ActualThemeChanged += (_, _) =>
-        {
-            RenderGroupsHost();
-            RenderRulesLists();
-        };
+        ActualThemeChanged += (_, _) => RerenderThemeDependentSections();
     }
 
     private void SavedConfigEditorPage_Loaded(object sender, RoutedEventArgs e)
     {
         ViewModel.SnapshotApplied -= OnSnapshotApplied;
         ViewModel.SnapshotApplied += OnSnapshotApplied;
+        App.Current.ThemeService.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+        App.Current.ThemeService.EffectiveThemeChanged += OnEffectiveThemeChanged;
         ViewModel.LoadActiveSession();
     }
 
     private void SavedConfigEditorPage_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.SnapshotApplied -= OnSnapshotApplied;
+        App.Current.ThemeService.EffectiveThemeChanged -= OnEffectiveThemeChanged;
         SavedNodesListView.ItemsSource = null;
+    }
+
+    private void OnEffectiveThemeChanged(object? sender, ElementTheme theme) => RerenderThemeDependentSections();
+
+    private void RerenderThemeDependentSections()
+    {
+        RenderGroupsHost();
+        RenderRulesLists();
     }
 
     private void OnSnapshotApplied(object? sender, EventArgs e)
@@ -516,6 +523,7 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
                 {
                     MaxHeight = 240,
                     SelectionMode = ListViewSelectionMode.None,
+                    ItemContainerStyle = CreateStretchListViewItemStyle(),
                 };
 
                 void PopulateCandidatesList(string filterText)
@@ -556,7 +564,12 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
                                 if (updated is not null)
                                 {
                                     subtitleText.Text = $"{updated.Kind} · {updated.Members.Count} 个成员";
-                                    PopulateMemberChips(chipsWrap, updated.Members, cardBrush, subtleBorder, mutedBrush);
+                                    PopulateMemberChips(
+                                        chipsWrap,
+                                        updated.Members,
+                                        ThemeHelper.GetBrush(this, "SwiftSurfaceCardBrush"),
+                                        ThemeHelper.GetBrush(this, "SwiftBorderSubtleBrush"),
+                                        ThemeHelper.GetBrush(this, "SwiftTextMutedBrush"));
                                 }
                             }
                             finally
@@ -600,13 +613,22 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
 
             SavedGroupsHost.Children.Add(new Border
             {
-                Background = insetBrush,
+                Background = cardBrush,
                 BorderBrush = isExpanded ? expandedBorder : subtleBorder,
                 BorderThickness = new Thickness(isExpanded ? 1.5 : 1),
                 CornerRadius = new CornerRadius(8),
                 Child = cardRoot,
             });
         }
+    }
+
+    private static Style CreateStretchListViewItemStyle()
+    {
+        var style = new Style(typeof(ListViewItem));
+        style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 30.0));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(2, 1, 2, 1)));
+        return style;
     }
 
     private static void PopulateMemberChips(

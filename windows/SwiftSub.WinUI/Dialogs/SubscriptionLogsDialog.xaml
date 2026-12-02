@@ -10,17 +10,37 @@
     PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Width="560" MaxHeight="520" Spacing="12">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">680</x:Double>
+    </ContentDialog.Resources>
+
+    <StackPanel Width="600" Spacing="10">
         <TextBlock Text="订阅源状态" FontSize="13" FontWeight="SemiBold" />
         <ListView
             x:Name="SubscriptionsListView"
-            MaxHeight="240"
-            SelectionMode="None" />
+            MaxHeight="170"
+            SelectionMode="None">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="0,3" />
+                    <Setter Property="MinHeight" Value="0" />
+                </Style>
+            </ListView.ItemContainerStyle>
+        </ListView>
 
         <TextBlock Text="最近刷新日志（最多 40 条）" FontSize="13" FontWeight="SemiBold" />
         <ListView
             x:Name="LogsListView"
-            MaxHeight="200"
-            SelectionMode="None" />
+            MaxHeight="130"
+            SelectionMode="None">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="4,2" />
+                    <Setter Property="MinHeight" Value="0" />
+                </Style>
+            </ListView.ItemContainerStyle>
+        </ListView>
     </StackPanel>
 </ContentDialog>

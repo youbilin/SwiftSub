@@ -23,6 +23,7 @@ public sealed partial class GenerationPreviewDialog : ContentDialog
         if (preview.Warnings.Count > 0)
         {
             WarningsBar.Message = string.Join("；", preview.Warnings);
+            WarningsBar.Visibility = Visibility.Visible;
             WarningsBar.IsOpen = true;
         }
         ContentBox.Text = preview.Yaml;

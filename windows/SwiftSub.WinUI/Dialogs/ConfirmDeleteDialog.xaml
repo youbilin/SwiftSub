@@ -15,6 +15,7 @@
             TextWrapping="Wrap"
             FontSize="14" />
         <InfoBar
+            x:Name="WarningBar"
             Severity="Warning"
             IsClosable="False"
             IsOpen="True"

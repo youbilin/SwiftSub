@@ -7,18 +7,25 @@
     xmlns:h="using:SwiftSub.WinUI.Helpers"
     xmlns:models="using:SwiftSub.Native.Models">
 
-    <Border
-        x:Name="CardBorder"
-        Background="{ThemeResource SwiftSurfaceCardBrush}"
-        BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-        BorderThickness="1"
-        CornerRadius="10">
-        <StackPanel>
-            <!-- Accordion Header Row -->
-            <Border
-                x:Name="HeaderBorder"
-                CornerRadius="9"
-                Padding="12,10">
+    <Grid>
+        <Border
+            x:Name="CardBorder"
+            Background="{ThemeResource SwiftSurfaceCardBrush}"
+            BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="10">
+            <StackPanel>
+                <!-- Accordion Header Row -->
+                <Grid>
+                    <!-- Pure ThemeResource expanded header accent backdrop (always tracks live theme) -->
+                    <Border
+                        Background="{ThemeResource SwiftBrandAccentSoftBrush}"
+                        CornerRadius="9,9,0,0"
+                        Visibility="{x:Bind h:UiFormat.Visible(Card.IsExpanded), Mode=OneWay}" />
+                    <Border
+                        x:Name="HeaderBorder"
+                        CornerRadius="9"
+                        Padding="12,10">
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
                     <FontIcon
                         Grid.Column="0"
@@ -88,7 +95,8 @@
                         Toggled="GroupEnabled_Toggled"
                         AutomationProperties.Name="启用或停用策略组" />
                 </Grid>
-            </Border>
+                    </Border>
+                </Grid>
 
             <!-- Expanded Accordion Body -->
             <Border
@@ -300,7 +308,7 @@
                                             Padding="8,4">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                 <FontIcon Grid.Column="0" Glyph="&#xE76F;" FontSize="10" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                                <TextBlock Grid.Column="1" Text="{x:Bind}" FontSize="12" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind}" />
                                                 <Button
                                                     Grid.Column="2"
                                                     Style="{StaticResource SwiftIconButtonStyle}"
@@ -499,10 +507,20 @@
                             Text="暂无分流规则，点击右上角「新增规则」添加内置规则集、链接或手写规则。"
                             FontSize="12"
                             Foreground="{ThemeResource SwiftTextMutedBrush}"
+                            TextWrapping="Wrap"
                             Padding="2,6" />
                     </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>
-    </Border>
+        </Border>
+
+        <!-- Pure ThemeResource expanded outer border overlay (always tracks live theme) -->
+        <Border
+            IsHitTestVisible="False"
+            BorderBrush="{ThemeResource SwiftBorderExpandedBrush}"
+            BorderThickness="1.5"
+            CornerRadius="10"
+            Visibility="{x:Bind h:UiFormat.Visible(Card.IsExpanded), Mode=OneWay}" />
+    </Grid>
 </UserControl>

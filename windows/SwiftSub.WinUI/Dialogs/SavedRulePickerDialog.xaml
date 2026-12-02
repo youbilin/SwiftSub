@@ -10,7 +10,11 @@
     PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
-    <StackPanel Width="540" Spacing="10">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">660</x:Double>
+    </ContentDialog.Resources>
+
+    <StackPanel Width="580" Spacing="10">
         <ComboBox
             x:Name="TargetGroupCombo"
             Header="目标策略组 / 动作"
@@ -24,7 +28,15 @@
 
         <StackPanel x:Name="CatalogPanel" Spacing="6">
             <TextBox x:Name="CatalogSearchBox" PlaceholderText="搜索内置规则集…" TextChanged="CatalogSearchBox_TextChanged" />
-            <ListView x:Name="CatalogListView" Height="260" SelectionMode="None" />
+            <ListView x:Name="CatalogListView" Height="185" SelectionMode="None">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="2,2" />
+                        <Setter Property="MinHeight" Value="30" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
         </StackPanel>
 
         <StackPanel x:Name="UrlPanel" Spacing="6" Visibility="Collapsed">

@@ -17,7 +17,7 @@
             BorderThickness="1"
             CornerRadius="10"
             Padding="12,8">
-            <Grid ColumnDefinitions="Auto,220,*,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                 <Button
                     Grid.Column="0"
                     Click="BackButton_Click"
@@ -31,6 +31,8 @@
                 <TextBox
                     x:Name="ConfigNameBox"
                     Grid.Column="1"
+                    MinWidth="130"
+                    HorizontalAlignment="Stretch"
                     Text="{x:Bind ViewModel.Name, Mode=OneWay}"
                     LostFocus="ConfigNameBox_LostFocus"
                     PreviewKeyDown="ConfigNameBox_PreviewKeyDown"
@@ -387,7 +389,15 @@
                                 <ListView
                                     x:Name="ActiveRulesListView"
                                     MaxHeight="380"
-                                    SelectionMode="None" />
+                                    SelectionMode="None">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="MinHeight" Value="32" />
+                                            <Setter Property="Padding" Value="4,2" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                </ListView>
 
                                 <TextBlock
                                     x:Name="DisabledRulesHeader"
@@ -397,7 +407,15 @@
                                 <ListView
                                     x:Name="DisabledRulesListView"
                                     MaxHeight="180"
-                                    SelectionMode="None" />
+                                    SelectionMode="None">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="MinHeight" Value="32" />
+                                            <Setter Property="Padding" Value="4,2" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                </ListView>
                             </StackPanel>
 
                             <!-- Tab 3: Basic YAML Settings -->

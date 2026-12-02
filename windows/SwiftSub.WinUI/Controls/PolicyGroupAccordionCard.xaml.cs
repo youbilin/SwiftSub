@@ -51,7 +51,6 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         InitializeComponent();
         Loaded += PolicyGroupAccordionCard_Loaded;
         Unloaded += PolicyGroupAccordionCard_Unloaded;
-        ActualThemeChanged += (_, _) => UpdateExpandedVisualState();
     }
 
     private void PolicyGroupAccordionCard_Loaded(object sender, RoutedEventArgs e)
@@ -62,7 +61,6 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
             _subscribedToCard = true;
         }
 
-        UpdateExpandedVisualState();
         SyncEditCombos();
     }
 
@@ -121,50 +119,15 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         {
             newCard.PropertyChanged += self.OnCardPropertyChanged;
             self._subscribedToCard = true;
-            self.UpdateExpandedVisualState();
             self.SyncEditCombos();
         }
     }
 
     private void OnCardPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PolicyGroupCardViewModel.IsExpanded))
-        {
-            UpdateExpandedVisualState();
-        }
-        else if (e.PropertyName is nameof(PolicyGroupCardViewModel.IsEditingSettings) or nameof(PolicyGroupCardViewModel.EditKind) or nameof(PolicyGroupCardViewModel.EditStrategy))
+        if (e.PropertyName is nameof(PolicyGroupCardViewModel.IsEditingSettings) or nameof(PolicyGroupCardViewModel.EditKind) or nameof(PolicyGroupCardViewModel.EditStrategy))
         {
             SyncEditCombos();
-        }
-    }
-
-    private void UpdateExpandedVisualState()
-    {
-        if (Card is null)
-        {
-            return;
-        }
-
-        if (Card.IsExpanded)
-        {
-            CardBorder.BorderThickness = new Thickness(1.5);
-            if (ThemeHelper.GetBrush(this, "SwiftBorderExpandedBrush") is { } b1)
-            {
-                CardBorder.BorderBrush = b1;
-            }
-            if (ThemeHelper.GetBrush(this, "SwiftBrandAccentSoftBrush") is { } b2)
-            {
-                HeaderBorder.Background = b2;
-            }
-        }
-        else
-        {
-            CardBorder.BorderThickness = new Thickness(1);
-            if (ThemeHelper.GetBrush(this, "SwiftBorderSubtleBrush") is { } b1)
-            {
-                CardBorder.BorderBrush = b1;
-            }
-            HeaderBorder.Background = null;
         }
     }
 

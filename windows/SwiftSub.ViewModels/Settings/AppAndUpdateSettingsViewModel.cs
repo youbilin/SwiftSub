@@ -85,7 +85,7 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
 
     // Version & Updates
     [ObservableProperty]
-    public partial string CurrentVersion { get; set; } = "2.0.0";
+    public partial string CurrentVersion { get; set; } = "2.0.1";
 
     [ObservableProperty]
     public partial string UpdateRepo { get; set; } = "youbilin/SwiftSub";

@@ -31,6 +31,7 @@ public sealed partial class QrCodeDialog : ContentDialog
         InitializeComponent();
         Title = title;
         ContentBox.Text = content;
+        SecurityWarningBar.Visibility = showCredentialWarning ? Visibility.Visible : Visibility.Collapsed;
         SecurityWarningBar.IsOpen = showCredentialWarning;
         Loaded += QrCodeDialog_Loaded;
     }
