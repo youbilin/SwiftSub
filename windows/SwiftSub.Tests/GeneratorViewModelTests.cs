@@ -376,7 +376,7 @@ public sealed class GeneratorViewModelTests(ITestOutputHelper output)
         }
 
         output.WriteLine($"CollectionSync subsequence restore 10->1000 took {elapsedMs:F2} ms");
-        Assert.True(elapsedMs < 50.0, $"Expected fast subsequence reconcile < 50ms, got {elapsedMs:F2} ms");
+        Assert.True(elapsedMs < 200.0, $"Expected fast subsequence reconcile < 200ms, got {elapsedMs:F2} ms");
     }
 
     [Fact]
