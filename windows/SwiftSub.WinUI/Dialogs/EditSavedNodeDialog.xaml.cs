@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Configs;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Dialogs;
 
@@ -35,11 +36,11 @@ public sealed partial class EditSavedNodeDialog : ContentDialog
 
     private void ContentDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
+        ThemeHelper.SetInfoBar(ErrorBar, null);
         var newName = NameBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(newName))
         {
-            ErrorBar.Message = "节点名称不能为空。";
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, "节点名称不能为空。");
             args.Cancel = true;
             return;
         }
@@ -50,8 +51,7 @@ public sealed partial class EditSavedNodeDialog : ContentDialog
         {
             if (!ushort.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed == 0)
             {
-                ErrorBar.Message = "端口必须是 1–65535 之间的整数。";
-                ErrorBar.IsOpen = true;
+                ThemeHelper.SetInfoBar(ErrorBar, "端口必须是 1–65535 之间的整数。");
                 args.Cancel = true;
                 return;
             }
@@ -61,8 +61,9 @@ public sealed partial class EditSavedNodeDialog : ContentDialog
 
         if (!_viewModel.Mutate(new SavedEditorAction.EditNode(_node.Name, newName, ServerBox.Text.Trim(), port)))
         {
-            ErrorBar.Message = _viewModel.ErrorMessage ?? "更新节点失败";
-            ErrorBar.IsOpen = true;
+            var err = _viewModel.ErrorMessage ?? "更新节点失败";
+            _viewModel.ErrorMessage = null;
+            ThemeHelper.SetInfoBar(ErrorBar, err);
             args.Cancel = true;
         }
     }

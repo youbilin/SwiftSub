@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SwiftSub.Native;
 using SwiftSub.Native.Models;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Dialogs;
 
@@ -33,11 +34,11 @@ public sealed partial class BackupRestoreConfirmDialog : ContentDialog
     {
         try
         {
-            ErrorBar.IsOpen = false;
+            ThemeHelper.SetInfoBar(ErrorBar, null);
             var preview = _engine.InspectBackup(_srcPath, passphrase);
             PreviewBorder.Visibility = Visibility.Visible;
             PreviewSummaryText.Text =
-                $"加密状态：{(preview.Encrypted ? "已加密 (AES-GCM/Argon2)" : "明文备份")}\n" +
+                $"加密状态：{(preview.Encrypted ? "已加密 (ChaCha20/Argon2)" : "明文备份")}\n" +
                 $"包含：{preview.Subscriptions} 个订阅源 · {preview.SavedConfigs} 份保存配置 · {preview.Templates} 个自定义模板";
             return true;
         }
@@ -45,8 +46,7 @@ public sealed partial class BackupRestoreConfirmDialog : ContentDialog
         {
             if (!silentError)
             {
-                ErrorBar.Message = ex.Message;
-                ErrorBar.IsOpen = true;
+                ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
             }
             return false;
         }
@@ -56,14 +56,13 @@ public sealed partial class BackupRestoreConfirmDialog : ContentDialog
     {
         try
         {
-            ErrorBar.IsOpen = false;
+            ThemeHelper.SetInfoBar(ErrorBar, null);
             var pass = string.IsNullOrEmpty(PassphraseBox.Password) ? null : PassphraseBox.Password;
             StagedPreview = _engine.StageBackupRestore(_srcPath, pass);
         }
         catch (SwiftSubEngineException ex)
         {
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
             args.Cancel = true;
         }
     }

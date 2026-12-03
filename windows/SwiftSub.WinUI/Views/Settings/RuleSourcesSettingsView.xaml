@@ -9,6 +9,7 @@
         <StackPanel Spacing="14" Padding="0,0,4,16">
             <InfoBar
                 Severity="Error"
+                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasError), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                 Closed="ErrorBar_Closed" />
@@ -45,6 +46,7 @@
                         Header="规则源基础地址"
                         FontFamily="{StaticResource SwiftMonoFontFamily}"
                         FontSize="12"
+                        PreviewKeyDown="BaseUrlBox_PreviewKeyDown"
                         Text="{x:Bind ViewModel.BaseUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                     <StackPanel Orientation="Horizontal" Spacing="10">

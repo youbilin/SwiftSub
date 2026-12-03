@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Dialogs;
 
@@ -62,7 +63,7 @@ public sealed partial class FilterGroupDialog : ContentDialog
     {
         try
         {
-            ErrorBar.IsOpen = false;
+            ThemeHelper.SetInfoBar(ErrorBar, null);
             var regions = _regionBoxes.Where(x => x.Box.IsChecked == true).Select(x => x.Code).ToList();
             var input = new UpsertFilterGroupInput(
                 OriginalName: _originalName,
@@ -76,8 +77,7 @@ public sealed partial class FilterGroupDialog : ContentDialog
         }
         catch (SwiftSubEngineException ex)
         {
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
             args.Cancel = true;
         }
     }

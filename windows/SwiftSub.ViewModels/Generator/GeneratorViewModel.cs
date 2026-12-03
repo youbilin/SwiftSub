@@ -108,7 +108,14 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
     public bool HasFilterGroups => FilterGroups.Count > 0;
     public bool HasRestorableBuiltins => RestorableBuiltins.Count > 0;
     public bool HasChains => Chains.Count > 0;
+    public bool HasWarnings => Warnings.Count > 0;
+    public string WarningsTooltip => Warnings.Count > 0
+        ? $"预览完整 YAML 与生成诊断（{Warnings.Count} 条提醒）"
+        : "预览完整 YAML 与生成诊断";
     public string NodeCountBadge => $"{EnabledNodeCount}/{TotalNodeCount}";
+    public string SearchMatchSummary => HasNodeSearchQuery
+        ? $"匹配 {FilteredNodeCount} / {TotalNodeCount} 个节点"
+        : string.Empty;
 
     public ObservableCollection<NodeRowItemViewModel> Nodes { get; } = [];
     public ObservableCollection<NodeRowItemViewModel> AvailableChainNodes { get; } = [];
@@ -229,7 +236,7 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
         RefreshWorkspace();
     }
 
-    public void RefreshNodes()
+    public void RefreshNodes(bool refreshChainCandidates = true)
     {
         if (!_engine.IsStarted)
         {
@@ -240,6 +247,7 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
         {
             var prevShowSearch = ShowNodeSearch;
             var prevBadge = NodeCountBadge;
+            var prevMatchSummary = SearchMatchSummary;
             var prevHasNodes = HasNodes;
             var prevHasAnyNodes = HasAnyNodes;
 
@@ -258,28 +266,33 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
                 (vm, row) => vm.Apply(row),
                 StringComparer.Ordinal);
 
-            // Refresh full non-chain nodes list in-place so Chain Composer dropdowns keep SelectedValue stable
-            var fullSnap = query is null ? snap : _engine.GetNodesSnapshot(null);
-            var chainCandidates = new List<NodeRow>(fullSnap.Items.Count);
-            foreach (var item in fullSnap.Items)
+            // Refresh full non-chain nodes list in-place only when underlying node data may have changed
+            // (not on every search-box keystroke), keeping Chain Composer dropdowns stable and search fast.
+            if (refreshChainCandidates || (AvailableChainNodes.Count == 0 && TotalNodeCount > 0))
             {
-                if (!item.IsChain)
+                var fullSnap = query is null ? snap : _engine.GetNodesSnapshot(null);
+                var chainCandidates = new List<NodeRow>(fullSnap.Items.Count);
+                foreach (var item in fullSnap.Items)
                 {
-                    chainCandidates.Add(item);
+                    if (!item.IsChain)
+                    {
+                        chainCandidates.Add(item);
+                    }
                 }
-            }
 
-            CollectionSync.ReconcileViewModels(
-                AvailableChainNodes,
-                chainCandidates,
-                vm => vm.Key,
-                row => row.Key,
-                row => new NodeRowItemViewModel(row),
-                (vm, row) => vm.Apply(row),
-                StringComparer.Ordinal);
+                CollectionSync.ReconcileViewModels(
+                    AvailableChainNodes,
+                    chainCandidates,
+                    vm => vm.Key,
+                    row => row.Key,
+                    row => new NodeRowItemViewModel(row),
+                    (vm, row) => vm.Apply(row),
+                    StringComparer.Ordinal);
+            }
 
             if (prevShowSearch != ShowNodeSearch) OnPropertyChanged(nameof(ShowNodeSearch));
             if (!string.Equals(prevBadge, NodeCountBadge, StringComparison.Ordinal)) OnPropertyChanged(nameof(NodeCountBadge));
+            if (!string.Equals(prevMatchSummary, SearchMatchSummary, StringComparison.Ordinal)) OnPropertyChanged(nameof(SearchMatchSummary));
             if (prevHasNodes != HasNodes) OnPropertyChanged(nameof(HasNodes));
             if (prevHasAnyNodes != HasAnyNodes) OnPropertyChanged(nameof(HasAnyNodes));
         }
@@ -304,6 +317,8 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             var prevHasFilterGroups = HasFilterGroups;
             var prevHasRestorable = HasRestorableBuiltins;
             var prevHasChains = HasChains;
+            var prevHasWarnings = HasWarnings;
+            var prevWarningsTooltip = WarningsTooltip;
 
             var snap = _engine.GetGeneratorSnapshot();
             ConfigName = string.IsNullOrWhiteSpace(snap.ConfigName) ? "新建配置" : snap.ConfigName;
@@ -329,6 +344,8 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             if (prevHasFilterGroups != HasFilterGroups) OnPropertyChanged(nameof(HasFilterGroups));
             if (prevHasRestorable != HasRestorableBuiltins) OnPropertyChanged(nameof(HasRestorableBuiltins));
             if (prevHasChains != HasChains) OnPropertyChanged(nameof(HasChains));
+            if (prevHasWarnings != HasWarnings) OnPropertyChanged(nameof(HasWarnings));
+            if (!string.Equals(prevWarningsTooltip, WarningsTooltip, StringComparison.Ordinal)) OnPropertyChanged(nameof(WarningsTooltip));
         }
         catch (SwiftSubEngineException ex)
         {
@@ -481,7 +498,7 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasNodeSearchQuery));
         OnPropertyChanged(nameof(ShowNodeSearch));
-        RefreshNodes();
+        RefreshNodes(refreshChainCandidates: false);
     }
 
     partial void OnIsNodeSearchForcedOpenChanged(bool value)

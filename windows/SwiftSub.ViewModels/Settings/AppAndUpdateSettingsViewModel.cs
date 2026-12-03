@@ -85,7 +85,7 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
 
     // Version & Updates
     [ObservableProperty]
-    public partial string CurrentVersion { get; set; } = "2.0.1";
+    public partial string CurrentVersion { get; set; } = AppMetadata.Version;
 
     [ObservableProperty]
     public partial string UpdateRepo { get; set; } = "youbilin/SwiftSub";
@@ -104,6 +104,8 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasReleaseUpdate => LatestRelease is { HasUpdate: true };
+    public bool HasSavedConfigs => SavedConfigs.Count > 0;
+    public string VersionBannerText => $"SwiftSub v{CurrentVersion}（WinUI 3 + Rust UniFFI 核心引擎）";
 
     public AppAndUpdateSettingsViewModel(
         IEngineClient engine,
@@ -153,8 +155,13 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
             return;
         }
 
+        var prevHasSaved = HasSavedConfigs;
         var list = _engine.ListSavedConfigs();
         CollectionSync.ReconcileByKey(SavedConfigs, list, c => c.Id, StringComparer.Ordinal);
+        if (prevHasSaved != HasSavedConfigs)
+        {
+            OnPropertyChanged(nameof(HasSavedConfigs));
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -487,6 +494,7 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
         FirewallCommand = _engine.BuildLanFirewallCommand(exePath, st.Port > 0 ? st.Port : (ushort)7899);
     }
 
+    partial void OnCurrentVersionChanged(string value) => OnPropertyChanged(nameof(VersionBannerText));
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
     partial void OnLatestReleaseChanged(ReleaseInfo? value) => OnPropertyChanged(nameof(HasReleaseUpdate));
 

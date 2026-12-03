@@ -31,19 +31,23 @@
             x:Name="AppTitleBar"
             Grid.Row="0"
             Title="SwiftSub"
-            Subtitle="v2.0.1">
+            Subtitle="{x:Bind vm:AppMetadata.VersionTag}">
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="ms-appx:///Assets/swiftsub.ico" />
             </TitleBar.IconSource>
             <TitleBar.RightHeader>
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,8,0">
-                    <Border
+                    <Button
                         Background="{ThemeResource SwiftSurfaceCardBrush}"
                         BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
                         BorderThickness="1"
                         CornerRadius="10"
                         Padding="8,2"
-                        VerticalAlignment="Center">
+                        MinHeight="24"
+                        VerticalAlignment="Center"
+                        Click="ServerStatusPill_Click"
+                        ToolTipService.ToolTip="本地订阅服务状态（点击前往服务与局域网设置）"
+                        AutomationProperties.Name="本地订阅服务状态">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <Ellipse
                                 Width="7"
@@ -61,7 +65,7 @@
                                 FontSize="11"
                                 Foreground="{ThemeResource SwiftTextMutedBrush}" />
                         </StackPanel>
-                    </Border>
+                    </Button>
                     <Button
                         Style="{StaticResource SwiftIconButtonStyle}"
                         Command="{x:Bind ViewModel.CycleThemeCommand}"
@@ -134,9 +138,13 @@
             VerticalAlignment="Bottom"
             MaxWidth="440"
             Margin="0,0,20,20"
+            Visibility="{x:Bind h:UiFormat.Visible(ViewModel.IsToastOpen), Mode=OneWay}"
             IsOpen="{x:Bind ViewModel.IsToastOpen, Mode=TwoWay}"
             Severity="{x:Bind h:UiFormat.ToInfoBarSeverity(ViewModel.ToastSeverity), Mode=OneWay}"
             Message="{x:Bind ViewModel.ToastMessage, Mode=OneWay}"
-            IsClosable="True" />
+            IsClosable="True"
+            CloseButtonClick="GlobalToastInfoBar_CloseButtonClick"
+            PointerEntered="GlobalToastInfoBar_PointerEntered"
+            PointerExited="GlobalToastInfoBar_PointerExited" />
     </Grid>
 </Window>

@@ -97,6 +97,16 @@ public sealed class M4ConfigsAndTemplatesTests
             editor.LoadActiveSession();
             Assert.Equal("M4 独立配置", editor.Name);
             Assert.Equal(2, editor.AllNodes.Count);
+            Assert.True(editor.HasAnyNodes);
+            Assert.True(editor.HasFilteredNodes);
+
+            // Creating a new group pre-selects ExpandedGroupName BEFORE SnapshotApplied fires so UI renders it expanded
+            string? expandedDuringSnapshot = null;
+            editor.SnapshotApplied += (_, _) => expandedDuringSnapshot = editor.ExpandedGroupName;
+            editor.NewGroupName = "流媒体专线";
+            editor.AddGroup();
+            Assert.Equal("流媒体专线", editor.ExpandedGroupName);
+            Assert.Equal("流媒体专线", expandedDuringSnapshot);
 
             Assert.True(editor.Mutate(new SavedEditorAction.AddRule("DOMAIN-SUFFIX,m4-one.test,PROXY")));
             Assert.True(editor.Mutate(new SavedEditorAction.AddRule("DOMAIN-SUFFIX,m4-two.test,PROXY")));
@@ -109,6 +119,21 @@ public sealed class M4ConfigsAndTemplatesTests
 
             editor.Redo();
             Assert.Contains(editor.Rules, r => r.Contains("m4-two.test", StringComparison.Ordinal));
+
+            // Virtualized ActiveRuleRows filtering & layered Esc dismissal
+            Assert.Equal(editor.Rules.Count, editor.ActiveRuleRows.Count);
+            editor.RuleSearchQuery = "m4-two";
+            Assert.Single(editor.ActiveRuleRows);
+            Assert.Equal("m4-two.test", editor.ActiveRuleRows[0].Line.Split(',')[1]);
+            Assert.Contains("匹配 1/", editor.RuleMatchSummary, StringComparison.Ordinal);
+
+            // Esc dismisses ExpandedGroupName first, then RuleSearchQuery
+            Assert.Equal("流媒体专线", editor.ExpandedGroupName);
+            Assert.True(editor.TryDismissInlineOverlay());
+            Assert.Null(editor.ExpandedGroupName);
+            Assert.True(editor.TryDismissInlineOverlay());
+            Assert.Equal(string.Empty, editor.RuleSearchQuery);
+            Assert.Equal(editor.Rules.Count, editor.ActiveRuleRows.Count);
 
             // Save v2, then simulate external disk modification -> conflict -> reload -> overwrite save
             Assert.True(editor.Save(saveAsNew: false, newName: null, acceptExternal: false));

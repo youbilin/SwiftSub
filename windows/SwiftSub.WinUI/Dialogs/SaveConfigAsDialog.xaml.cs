@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using SwiftSub.ViewModels.Generator;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Dialogs;
 
@@ -23,19 +24,20 @@ public sealed partial class SaveConfigAsDialog : ContentDialog
 
     private void ContentDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
+        ThemeHelper.SetInfoBar(ErrorBar, null);
         var name = ConfigNameBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
-            ErrorBar.Message = "请输入配置名称。";
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, "请输入配置名称。");
             args.Cancel = true;
             return;
         }
 
         if (!_viewModel.SaveAsNew(name))
         {
-            ErrorBar.Message = _viewModel.ErrorMessage ?? "保存失败";
-            ErrorBar.IsOpen = true;
+            var err = _viewModel.ErrorMessage ?? "保存失败";
+            _viewModel.ErrorMessage = null;
+            ThemeHelper.SetInfoBar(ErrorBar, err);
             args.Cancel = true;
         }
     }

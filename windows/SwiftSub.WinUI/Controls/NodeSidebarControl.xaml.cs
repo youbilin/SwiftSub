@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
+using SwiftSub.WinUI.Helpers;
 using Windows.System;
 
 namespace SwiftSub.WinUI.Controls;
@@ -30,10 +31,12 @@ public sealed partial class NodeSidebarControl : UserControl
 
     private string? _draggingKey;
     private int _dragStartIndex = -1;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchDebounceTimer;
 
     public NodeSidebarControl()
     {
         InitializeComponent();
+        Unloaded += (_, _) => _searchDebounceTimer?.Stop();
     }
 
     public bool FocusSearchBox()
@@ -59,10 +62,34 @@ public sealed partial class NodeSidebarControl : UserControl
         return false;
     }
 
+    private void NodeSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (ViewModel is null)
+        {
+            return;
+        }
+
+        var current = NodeSearchBox.Text ?? string.Empty;
+        if (string.Equals(current, ViewModel.NodeSearchQuery, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        ThemeHelper.Debounce(DispatcherQueue, ref _searchDebounceTimer, 90, () =>
+        {
+            if (ViewModel is not null)
+            {
+                ViewModel.NodeSearchQuery = NodeSearchBox.Text ?? string.Empty;
+            }
+        });
+    }
+
     private void NodeSearchBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Escape && ViewModel is not null)
         {
+            _searchDebounceTimer?.Stop();
+            NodeSearchBox.Text = string.Empty;
             ViewModel.NodeSearchQuery = string.Empty;
             ViewModel.IsNodeSearchForcedOpen = false;
             NodesListView.Focus(FocusState.Programmatic);
@@ -74,6 +101,8 @@ public sealed partial class NodeSidebarControl : UserControl
     {
         if (ViewModel is not null)
         {
+            _searchDebounceTimer?.Stop();
+            NodeSearchBox.Text = string.Empty;
             ViewModel.NodeSearchQuery = string.Empty;
             ViewModel.IsNodeSearchForcedOpen = false;
         }
@@ -146,7 +175,24 @@ public sealed partial class NodeSidebarControl : UserControl
 
     private void NodeRow_PointerExited(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is Border border && border.FindName("HoverActions") is UIElement actions)
+        if (sender is Border border)
+        {
+            ResetHoverActions(border);
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML event handler requires an instance method.")]
+    private void NodesListView_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer?.ContentTemplateRoot is Border border)
+        {
+            ResetHoverActions(border);
+        }
+    }
+
+    private static void ResetHoverActions(FrameworkElement rowRoot)
+    {
+        if (rowRoot.FindName("HoverActions") is UIElement actions)
         {
             actions.Visibility = Visibility.Collapsed;
             actions.IsHitTestVisible = false;
@@ -192,13 +238,10 @@ public sealed partial class NodeSidebarControl : UserControl
         }
 
         // Determine target neighbor key matching Rust engine's reorder semantics
-        string? toKey = newIndex < oldIndex
-            ? (newIndex + 1 < ViewModel.Nodes.Count ? ViewModel.Nodes[newIndex + 1].Key : null)
-            : (newIndex - 1 >= 0 ? ViewModel.Nodes[newIndex - 1].Key : null);
-
-        if (!string.IsNullOrWhiteSpace(toKey))
+        var target = ThemeHelper.ResolveReorderTarget(ViewModel.Nodes, oldIndex, newIndex);
+        if (!string.IsNullOrWhiteSpace(target?.Key))
         {
-            ViewModel.ReorderNode(fromKey, toKey);
+            ViewModel.ReorderNode(fromKey, target.Key);
         }
     }
 }

@@ -1,6 +1,6 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
 using SwiftSub.WinUI.Helpers;
@@ -11,8 +11,12 @@ public sealed partial class RuleContentDialog : ContentDialog
 {
     private readonly GeneratorViewModel _viewModel;
     private readonly RuleSetItem _ruleSet;
+    private DispatcherQueueTimer? _findDebounceTimer;
     private ulong _pendingRequestId;
+    private ulong _contentVersion;
+    private ulong _editSyncedVersion;
     private string _fullContent = string.Empty;
+    private string _baseStatus = "正在加载规则正文…";
     private string[] _allLines = [];
 
     public RuleContentDialog(GeneratorViewModel viewModel, RuleSetItem ruleSet)
@@ -28,17 +32,29 @@ public sealed partial class RuleContentDialog : ContentDialog
         IsPrimaryButtonEnabled = false;
         RevertOverrideButton.Visibility = ruleSet.HasLocalOverride ? Visibility.Visible : Visibility.Collapsed;
 
-        _viewModel.RuleContentLoaded += OnRuleContentLoaded;
-        Closed += (_, _) => _viewModel.RuleContentLoaded -= OnRuleContentLoaded;
+        Opened += OnDialogOpened;
+        Closed += OnDialogClosed;
+    }
 
+    private void OnDialogOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+    {
+        _viewModel.RuleContentLoaded -= OnRuleContentLoaded;
+        _viewModel.RuleContentLoaded += OnRuleContentLoaded;
         RequestContent(forceRefresh: false);
+    }
+
+    private void OnDialogClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
+    {
+        _findDebounceTimer?.Stop();
+        _viewModel.RuleContentLoaded -= OnRuleContentLoaded;
     }
 
     private void RequestContent(bool forceRefresh)
     {
         LoadingRing.IsActive = true;
-        ErrorBar.IsOpen = false;
-        StatusText.Text = forceRefresh ? "正在从上游重新拉取规则正文…" : "正在加载规则正文…";
+        ThemeHelper.SetInfoBar(ErrorBar, null);
+        _baseStatus = forceRefresh ? "正在从上游重新拉取规则正文…" : "正在加载规则正文…";
+        StatusText.Text = _baseStatus;
         try
         {
             _pendingRequestId = _viewModel.RequestRuleContent(_ruleSet.Id, forceRefresh);
@@ -46,8 +62,7 @@ public sealed partial class RuleContentDialog : ContentDialog
         catch (SwiftSubEngineException ex)
         {
             LoadingRing.IsActive = false;
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
         }
     }
 
@@ -61,67 +76,86 @@ public sealed partial class RuleContentDialog : ContentDialog
         LoadingRing.IsActive = false;
         if (!ev.Result.Ok)
         {
-            ErrorBar.Message = ev.Result.Error ?? "规则正文加载失败";
-            ErrorBar.IsOpen = true;
-            StatusText.Text = "加载失败";
+            ThemeHelper.SetInfoBar(ErrorBar, ev.Result.Error ?? "规则正文加载失败");
+            _baseStatus = "加载失败";
+            StatusText.Text = _baseStatus;
             return;
         }
 
         _fullContent = ev.Result.Content;
         _allLines = _fullContent.Split(["\r\n", "\n"], StringSplitOptions.None);
-        EditContentBox.Text = _fullContent;
+        _contentVersion++;
+
+        // Defer populating EditContentBox until edit mode is actually toggled so 50k+ line rules
+        // open instantaneously in read-only virtualized ListView mode.
+        if (EditModeToggle.IsChecked == true)
+        {
+            SyncEditBoxIfNeeded();
+        }
+
         RevertOverrideButton.Visibility = ev.Result.IsLocalOverride ? Visibility.Visible : Visibility.Collapsed;
-        StatusText.Text = $"{_allLines.Length} 行 · {(ev.Result.IsLocalOverride ? "本地覆写" : "上游缓存")} · 更新于 {UiFormat.FormatTimestamp(ev.Result.UpdatedAt)}";
+        _baseStatus = $"{_allLines.Length} 行 · {(ev.Result.IsLocalOverride ? "本地覆写" : "上游缓存")} · 更新于 {UiFormat.FormatTimestamp(ev.Result.UpdatedAt)}";
         RenderReadOnlyLines();
+    }
+
+    private void SyncEditBoxIfNeeded()
+    {
+        if (_editSyncedVersion != _contentVersion)
+        {
+            EditContentBox.Text = _fullContent;
+            _editSyncedVersion = _contentVersion;
+        }
     }
 
     private void RenderReadOnlyLines()
     {
         var query = FindBox.Text.Trim();
-        var filtered = string.IsNullOrEmpty(query)
-            ? _allLines
-            : _allLines.Where(l => l.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-
-        ReadOnlyLinesList.Items.Clear();
-        var mono = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"];
-        // Cap immediate UI item creation when viewing gigantic lists with no filter, while preserving search over all lines
-        var displayCount = Math.Min(filtered.Length, 2000);
-        for (int i = 0; i < displayCount; i++)
+        if (string.IsNullOrEmpty(query))
         {
-            ReadOnlyLinesList.Items.Add(new TextBlock
-            {
-                Text = filtered[i],
-                FontFamily = mono,
-                FontSize = 12,
-                IsTextSelectionEnabled = true,
-            });
+            ReadOnlyLinesList.ItemsSource = _allLines;
+            StatusText.Text = _baseStatus;
+            return;
         }
 
-        if (filtered.Length > displayCount)
+        var filtered = new List<string>();
+        foreach (var line in _allLines)
         {
-            ReadOnlyLinesList.Items.Add(new TextBlock
+            if (line.Contains(query, StringComparison.OrdinalIgnoreCase))
             {
-                Text = $"… 共 {filtered.Length} 行，请输入上方搜索词精确定位",
-                FontSize = 11,
-                Opacity = 0.7,
-            });
+                filtered.Add(line);
+            }
         }
+
+        ReadOnlyLinesList.ItemsSource = filtered;
+        StatusText.Text = $"匹配 {filtered.Count} / {_allLines.Length} 行 · {_baseStatus}";
     }
 
     private void EditModeToggle_Click(object sender, RoutedEventArgs e)
     {
         var editing = EditModeToggle.IsChecked == true;
+        if (editing)
+        {
+            SyncEditBoxIfNeeded();
+        }
+        else
+        {
+            RenderReadOnlyLines();
+        }
+
         ReadOnlyLinesList.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         EditContentBox.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        FindBox.IsEnabled = !editing;
         IsPrimaryButtonEnabled = editing;
     }
 
     private void FindBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (EditModeToggle.IsChecked != true)
+        if (EditModeToggle.IsChecked == true)
         {
-            RenderReadOnlyLines();
+            return;
         }
+
+        ThemeHelper.Debounce(DispatcherQueue, ref _findDebounceTimer, 100, RenderReadOnlyLines);
     }
 
     private void RefreshSource_Click(object sender, RoutedEventArgs e) => RequestContent(forceRefresh: true);
@@ -136,8 +170,7 @@ public sealed partial class RuleContentDialog : ContentDialog
         }
         catch (SwiftSubEngineException ex)
         {
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
         }
     }
 
@@ -145,13 +178,13 @@ public sealed partial class RuleContentDialog : ContentDialog
     {
         try
         {
-            ErrorBar.IsOpen = false;
+            ThemeHelper.SetInfoBar(ErrorBar, null);
+            SyncEditBoxIfNeeded();
             _viewModel.SaveRuleContentOverride(_ruleSet.Id, EditContentBox.Text, draftOnly: false);
         }
         catch (SwiftSubEngineException ex)
         {
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
             args.Cancel = true;
         }
     }

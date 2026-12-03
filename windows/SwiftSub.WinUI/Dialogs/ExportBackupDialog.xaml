@@ -27,6 +27,6 @@
             Header="确认口令"
             PlaceholderText="再次输入以确认" />
 
-        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
     </StackPanel>
 </ContentDialog>

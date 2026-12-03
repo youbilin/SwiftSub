@@ -15,6 +15,8 @@ public enum SavedEditorTab
     BasicSettings = 2,
 }
 
+public sealed record SavedRuleRow(uint Index, string Line, bool Enabled);
+
 /// <summary>
 /// ViewModel for the independent visual YAML config editor (<c>SavedConfigEditorPage</c>),
 /// supporting 32-step Undo/Redo, external file conflict &amp; corrupt draft recovery,
@@ -81,6 +83,9 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
     public partial string NodeSearchQuery { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string RuleSearchQuery { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial string? ExpandedGroupName { get; set; }
 
     [ObservableProperty]
@@ -107,11 +112,23 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
     public ObservableCollection<SavedDocGroup> Groups { get; } = [];
     public ObservableCollection<string> Rules { get; } = [];
     public ObservableCollection<string> DisabledRules { get; } = [];
+    public ObservableCollection<SavedRuleRow> ActiveRuleRows { get; } = [];
+    public ObservableCollection<SavedRuleRow> DisabledRuleRows { get; } = [];
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasMihomoResult => !string.IsNullOrWhiteSpace(MihomoCheckSummary);
     public bool HasLocalUrl => !string.IsNullOrWhiteSpace(LocalUrl);
     public bool HasLanUrl => !string.IsNullOrWhiteSpace(LanUrl);
+    public bool HasAnyNodes => AllNodes.Count > 0;
+    public bool HasFilteredNodes => FilteredNodes.Count > 0;
+    public bool HasNodeSearchQuery => !string.IsNullOrWhiteSpace(NodeSearchQuery);
+    public bool HasAnyActiveRules => Rules.Count > 0;
+    public bool HasActiveRuleRows => ActiveRuleRows.Count > 0;
+    public bool HasDisabledRuleRows => DisabledRuleRows.Count > 0;
+    public bool HasRuleSearchQuery => !string.IsNullOrWhiteSpace(RuleSearchQuery);
+    public string RuleMatchSummary => HasRuleSearchQuery
+        ? $"匹配 {ActiveRuleRows.Count}/{Rules.Count} 条"
+        : $"共 {Rules.Count} 条";
     public string StatusSummary => Dirty ? "有未保存修改" : "已与磁盘同步";
     public string NodeCountBadge => $"{AllNodes.Count(n => n.Enabled)}/{AllNodes.Count}";
 
@@ -139,6 +156,15 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
             ErrorMessage = null;
             MihomoCheckSummary = null;
             var snap = _engine.GetSavedEditorSnapshot();
+            if (!string.Equals(ConfigId, snap.ConfigId, StringComparison.Ordinal))
+            {
+                // Switching to a different saved config: reset per-session transient filters and expansion.
+                NodeSearchQuery = string.Empty;
+                RuleSearchQuery = string.Empty;
+                ExpandedGroupName = null;
+                NewGroupName = string.Empty;
+            }
+
             ApplySnapshot(snap);
             RefreshUrls();
         }
@@ -151,6 +177,9 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
     public void ApplySnapshot(SavedEditorSnapshot snap)
     {
         ArgumentNullException.ThrowIfNull(snap);
+
+        var prevStatus = StatusSummary;
+        var prevNodeBadge = NodeCountBadge;
 
         ConfigId = snap.ConfigId;
         Name = snap.Name;
@@ -172,9 +201,18 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
         CollectionSync.ReconcileByKey(Groups, snap.Groups, g => g.Name, StringComparer.Ordinal);
         CollectionSync.ReconcileSequence(Rules, snap.Rules);
         CollectionSync.ReconcileSequence(DisabledRules, snap.DisabledRules);
+        RebuildFilteredRuleRows();
 
-        OnPropertyChanged(nameof(StatusSummary));
-        OnPropertyChanged(nameof(NodeCountBadge));
+        if (!string.Equals(prevStatus, StatusSummary, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(StatusSummary));
+        }
+
+        if (!string.Equals(prevNodeBadge, NodeCountBadge, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(NodeCountBadge));
+        }
+
         SnapshotApplied?.Invoke(this, EventArgs.Empty);
     }
 
@@ -198,6 +236,11 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
 
     public bool Mutate(SavedEditorAction action)
     {
+        if (!_engine.IsStarted)
+        {
+            return false;
+        }
+
         try
         {
             ErrorMessage = null;
@@ -212,10 +255,35 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
         }
     }
 
+    public void DeleteNodeWithToast(string name)
+    {
+        if (Mutate(new SavedEditorAction.DeleteNode(name)))
+        {
+            _shell.ShowToast(
+                ToastSeverity.Info,
+                CanUndo ? $"已删除节点「{name}」（可按 Ctrl+Z 撤销）" : $"已删除节点「{name}」");
+        }
+    }
+
+    public void DeleteGroupWithToast(string name)
+    {
+        if (string.Equals(ExpandedGroupName, name, StringComparison.Ordinal))
+        {
+            ExpandedGroupName = null;
+        }
+
+        if (Mutate(new SavedEditorAction.DeleteGroup(name)))
+        {
+            _shell.ShowToast(
+                ToastSeverity.Info,
+                CanUndo ? $"已删除策略组「{name}」（可按 Ctrl+Z 撤销）" : $"已删除策略组「{name}」");
+        }
+    }
+
     [RelayCommand]
     public void Undo()
     {
-        if (!CanUndo)
+        if (!CanUndo || !_engine.IsStarted)
         {
             return;
         }
@@ -235,7 +303,7 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
     [RelayCommand]
     public void Redo()
     {
-        if (!CanRedo)
+        if (!CanRedo || !_engine.IsStarted)
         {
             return;
         }
@@ -271,11 +339,17 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
             return;
         }
 
+        // Pre-select the new group before Mutate fires SnapshotApplied so the UI renders it expanded immediately.
+        var previousExpanded = ExpandedGroupName;
+        ExpandedGroupName = trimmed;
         if (Mutate(new SavedEditorAction.AddGroup(trimmed)))
         {
             NewGroupName = string.Empty;
-            ExpandedGroupName = trimmed;
             _shell.ShowToast(ToastSeverity.Success, $"已新建策略组「{trimmed}」");
+        }
+        else
+        {
+            ExpandedGroupName = previousExpanded;
         }
     }
 
@@ -341,6 +415,11 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
     [RelayCommand]
     public void ReloadExternal()
     {
+        if (!_engine.IsStarted)
+        {
+            return;
+        }
+
         try
         {
             ErrorMessage = null;
@@ -357,6 +436,11 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
     [RelayCommand]
     public void DiscardCorruptDraft()
     {
+        if (!_engine.IsStarted)
+        {
+            return;
+        }
+
         try
         {
             ErrorMessage = null;
@@ -480,15 +564,77 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
             return true;
         }
 
+        if (!string.IsNullOrWhiteSpace(RuleSearchQuery))
+        {
+            RuleSearchQuery = string.Empty;
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(NodeSearchQuery))
+        {
+            NodeSearchQuery = string.Empty;
+            return true;
+        }
+
         return false;
     }
 
-    partial void OnNodeSearchQueryChanged(string value) => RebuildFilteredNodes();
+    partial void OnNodeSearchQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasNodeSearchQuery));
+        RebuildFilteredNodes();
+    }
+
+    partial void OnRuleSearchQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasRuleSearchQuery));
+        RebuildFilteredRuleRows();
+    }
+
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
     partial void OnMihomoCheckSummaryChanged(string? value) => OnPropertyChanged(nameof(HasMihomoResult));
 
+    private void RebuildFilteredRuleRows()
+    {
+        var prevHasAnyActive = HasAnyActiveRules;
+        var prevHasActiveRows = HasActiveRuleRows;
+        var prevHasDisabledRows = HasDisabledRuleRows;
+        var prevSummary = RuleMatchSummary;
+
+        var q = RuleSearchQuery.Trim();
+        var active = new List<SavedRuleRow>(Rules.Count);
+        for (uint i = 0; i < Rules.Count; i++)
+        {
+            var line = Rules[(int)i];
+            if (string.IsNullOrEmpty(q) || line.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                active.Add(new SavedRuleRow(i, line, Enabled: true));
+            }
+        }
+
+        var disabled = new List<SavedRuleRow>(DisabledRules.Count);
+        for (uint i = 0; i < DisabledRules.Count; i++)
+        {
+            var line = DisabledRules[(int)i];
+            if (string.IsNullOrEmpty(q) || line.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                disabled.Add(new SavedRuleRow(i, line, Enabled: false));
+            }
+        }
+
+        CollectionSync.ReconcileSequence(ActiveRuleRows, active);
+        CollectionSync.ReconcileSequence(DisabledRuleRows, disabled);
+
+        if (prevHasAnyActive != HasAnyActiveRules) OnPropertyChanged(nameof(HasAnyActiveRules));
+        if (prevHasActiveRows != HasActiveRuleRows) OnPropertyChanged(nameof(HasActiveRuleRows));
+        if (prevHasDisabledRows != HasDisabledRuleRows) OnPropertyChanged(nameof(HasDisabledRuleRows));
+        if (!string.Equals(prevSummary, RuleMatchSummary, StringComparison.Ordinal)) OnPropertyChanged(nameof(RuleMatchSummary));
+    }
+
     private void RebuildFilteredNodes()
     {
+        var prevHasAny = HasAnyNodes;
+        var prevHasFiltered = HasFilteredNodes;
         var q = NodeSearchQuery.Trim();
         var filtered = new List<SavedDocNode>(AllNodes.Count);
         foreach (var node in AllNodes)
@@ -503,6 +649,8 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
         }
 
         CollectionSync.ReconcileByKey(FilteredNodes, filtered, n => n.Name, StringComparer.Ordinal);
+        if (prevHasAny != HasAnyNodes) OnPropertyChanged(nameof(HasAnyNodes));
+        if (prevHasFiltered != HasFilteredNodes) OnPropertyChanged(nameof(HasFilteredNodes));
     }
 
     public void Dispose()
@@ -518,12 +666,18 @@ public sealed partial class SavedConfigEditorViewModel : ObservableObject, IDisp
 
     private void OnEngineEventDispatched(object? sender, EngineEvent ev)
     {
-        if (ev is EngineEvent.MihomoCheckFinished check)
+        switch (ev)
         {
-            IsCheckingMihomo = false;
-            MihomoCheckOk = check.Ok;
-            MihomoCheckSummary = check.Summary;
-            _shell.ShowToast(check.Ok ? ToastSeverity.Success : ToastSeverity.Error, check.Summary);
+            case EngineEvent.MihomoCheckFinished check:
+                IsCheckingMihomo = false;
+                MihomoCheckOk = check.Ok;
+                MihomoCheckSummary = check.Summary;
+                _shell.ShowToast(check.Ok ? ToastSeverity.Success : ToastSeverity.Error, check.Summary);
+                break;
+
+            case EngineEvent.StateChanged { Domain: StateDomain.ServerAndLan }:
+                RefreshUrls();
+                break;
         }
     }
 }

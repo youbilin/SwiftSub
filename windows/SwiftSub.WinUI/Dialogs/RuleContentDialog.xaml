@@ -39,7 +39,7 @@
             Foreground="{ThemeResource SwiftTextMutedBrush}"
             TextWrapping="Wrap" />
 
-        <!-- Virtualized Read-Only Line Viewer -->
+        <!-- True UI-Virtualized Read-Only Line Viewer (handles 50k+ lines with zero freeze) -->
         <ListView
             x:Name="ReadOnlyLinesList"
             Height="250"
@@ -54,6 +54,15 @@
                     <Setter Property="Padding" Value="8,1" />
                 </Style>
             </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                    <TextBlock
+                        Text="{x:Bind}"
+                        FontFamily="{StaticResource SwiftMonoFontFamily}"
+                        FontSize="12"
+                        IsTextSelectionEnabled="True" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
         </ListView>
 
         <!-- Edit Mode Monospace Editor -->
@@ -72,6 +81,7 @@
             x:Name="ErrorBar"
             Severity="Error"
             IsClosable="False"
-            IsOpen="False" />
+            IsOpen="False"
+            Visibility="Collapsed" />
     </StackPanel>
 </ContentDialog>

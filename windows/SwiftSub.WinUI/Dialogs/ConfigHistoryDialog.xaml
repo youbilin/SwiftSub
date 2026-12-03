@@ -31,14 +31,8 @@
         <ListView
             x:Name="RevisionsListView"
             MaxHeight="290"
-            SelectionMode="None">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Padding" Value="0,3" />
-                    <Setter Property="MinHeight" Value="0" />
-                </Style>
-            </ListView.ItemContainerStyle>
+            SelectionMode="None"
+            ItemContainerStyle="{StaticResource SwiftStretchListViewItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:ConfigRevisionDisplayItem">
                     <Border

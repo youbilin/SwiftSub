@@ -99,6 +99,17 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
     public bool ShowToleranceOption => EditKind == GroupKind.UrlTest;
     public bool ShowStrategyOption => EditKind == GroupKind.LoadBalance;
 
+    public string NodesTabLabel => $"节点成员 ({MemberCount})";
+
+    public string RulesTabLabel
+    {
+        get
+        {
+            var total = RuleSetCount + ManualRuleCount;
+            return total > 0 ? $"分流规则 ({total})" : "分流规则";
+        }
+    }
+
     public string KindLabel => Kind switch
     {
         GroupKind.Select => "手动选择",
@@ -138,6 +149,8 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(summary);
         var prevKindLabel = KindLabel;
         var prevSummaryLine = SummaryLine;
+        var prevNodesTabLabel = NodesTabLabel;
+        var prevRulesTabLabel = RulesTabLabel;
 
         Id = summary.Id;
         Name = summary.Name;
@@ -167,6 +180,16 @@ public sealed partial class PolicyGroupCardViewModel : ObservableObject
         if (!string.Equals(prevSummaryLine, SummaryLine, StringComparison.Ordinal))
         {
             OnPropertyChanged(nameof(SummaryLine));
+        }
+
+        if (!string.Equals(prevNodesTabLabel, NodesTabLabel, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(NodesTabLabel));
+        }
+
+        if (!string.Equals(prevRulesTabLabel, RulesTabLabel, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(RulesTabLabel));
         }
     }
 

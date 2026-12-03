@@ -13,6 +13,7 @@ public sealed partial class RuleSourcesSettingsViewModel : ObservableObject, IDi
 {
     private readonly IEngineClient _engine;
     private readonly MainShellViewModel _shell;
+    private bool _applyingPreset;
     private bool _disposed;
 
     public static readonly IReadOnlyList<(string Key, string Label, string BaseUrl)> MirrorPresets =
@@ -74,11 +75,19 @@ public sealed partial class RuleSourcesSettingsViewModel : ObservableObject, IDi
 
     public void SelectMirrorPreset(string key)
     {
-        SelectedMirrorKey = key;
-        var match = MirrorPresets.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.Ordinal));
-        if (!string.IsNullOrEmpty(match.BaseUrl))
+        _applyingPreset = true;
+        try
         {
-            BaseUrl = match.BaseUrl;
+            SelectedMirrorKey = key;
+            var match = MirrorPresets.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+            if (!string.IsNullOrEmpty(match.BaseUrl))
+            {
+                BaseUrl = match.BaseUrl;
+            }
+        }
+        finally
+        {
+            _applyingPreset = false;
         }
     }
 
@@ -127,6 +136,20 @@ public sealed partial class RuleSourcesSettingsViewModel : ObservableObject, IDi
             IsUpdating = false;
             ErrorMessage = ex.Message;
             _shell.ShowToast(ToastSeverity.Error, ex.Message);
+        }
+    }
+
+    partial void OnBaseUrlChanged(string value)
+    {
+        if (_applyingPreset)
+        {
+            return;
+        }
+
+        var detected = DetectMirrorKey(value);
+        if (!string.Equals(SelectedMirrorKey, detected, StringComparison.Ordinal))
+        {
+            SelectedMirrorKey = detected;
         }
     }
 

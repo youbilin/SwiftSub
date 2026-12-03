@@ -48,6 +48,7 @@
                         MinHeight="30"
                         Background="Transparent"
                         BorderThickness="0"
+                        IsEnabled="{x:Bind ViewModel.HasNodes, Mode=OneWay}"
                         ToolTipService.ToolTip="批量节点操作"
                         AutomationProperties.Name="批量节点操作">
                         <DropDownButton.Content>
@@ -101,14 +102,23 @@
                 Grid.Row="1"
                 Padding="10,8,10,4"
                 Visibility="{x:Bind h:UiFormat.Visible(ViewModel.ShowNodeSearch), Mode=OneWay}">
-                <TextBox
-                    x:Name="NodeSearchBox"
-                    PlaceholderText="搜索节点、地区、协议或来源… (Ctrl+F / Esc 清除)"
-                    Text="{x:Bind ViewModel.NodeSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    PreviewKeyDown="NodeSearchBox_PreviewKeyDown"
-                    FontFamily="{StaticResource SwiftUiFontFamily}"
-                    FontSize="12"
-                    AutomationProperties.Name="搜索节点" />
+                <StackPanel Spacing="4">
+                    <TextBox
+                        x:Name="NodeSearchBox"
+                        PlaceholderText="搜索节点、地区、协议或来源… (Ctrl+F / Esc 清除)"
+                        Text="{x:Bind ViewModel.NodeSearchQuery, Mode=OneWay}"
+                        TextChanged="NodeSearchBox_TextChanged"
+                        PreviewKeyDown="NodeSearchBox_PreviewKeyDown"
+                        FontFamily="{StaticResource SwiftUiFontFamily}"
+                        FontSize="12"
+                        AutomationProperties.Name="搜索节点" />
+                    <TextBlock
+                        Text="{x:Bind ViewModel.SearchMatchSummary, Mode=OneWay}"
+                        Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasNodeSearchQuery), Mode=OneWay}"
+                        FontSize="11"
+                        Foreground="{ThemeResource SwiftTextMutedBrush}"
+                        Margin="2,0,0,0" />
+                </StackPanel>
             </Border>
 
             <!-- Virtualized Drag-Reorderable Nodes List + Empty State -->
@@ -120,6 +130,7 @@
                     SelectionMode="None"
                     CanReorderItems="True"
                     AllowDrop="True"
+                    ContainerContentChanging="NodesListView_ContainerContentChanging"
                     DragItemsStarting="NodesListView_DragItemsStarting"
                     DragItemsCompleted="NodesListView_DragItemsCompleted">
                     <ListView.ItemContainerStyle>
@@ -138,7 +149,9 @@
                                 CornerRadius="7"
                                 Padding="6,5"
                                 PointerEntered="NodeRow_PointerEntered"
-                                PointerExited="NodeRow_PointerExited">
+                                PointerExited="NodeRow_PointerExited"
+                                PointerCanceled="NodeRow_PointerExited"
+                                PointerCaptureLost="NodeRow_PointerExited">
                                 <Border.ContextFlyout>
                                     <MenuFlyout>
                                         <MenuFlyoutItem
@@ -181,7 +194,10 @@
 
                                     <!-- Full-width Name / Badge / Subtitle with Floating Hover Action Pill -->
                                     <Grid Grid.Column="1" VerticalAlignment="Center">
-                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <StackPanel
+                                            Spacing="2"
+                                            VerticalAlignment="Center"
+                                            Opacity="{x:Bind h:UiFormat.EnabledOpacity(Enabled), Mode=OneWay}">
                                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
                                                 <TextBlock
                                                     Grid.Column="0"
@@ -224,12 +240,12 @@
                                                 TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
 
-                                        <!-- Floating Hover Action Pill (Collapsed & non-hit-testable when idle) -->
+                                        <!-- Floating Hover Action Pill (Opaque surface, Collapsed & non-hit-testable when idle) -->
                                         <Border
                                             x:Name="HoverActions"
                                             HorizontalAlignment="Right"
                                             VerticalAlignment="Center"
-                                            Background="{ThemeResource SwiftSurfaceCardBrush}"
+                                            Background="{ThemeResource SwiftFloatingPillBrush}"
                                             BorderBrush="{ThemeResource SwiftBorderItemBrush}"
                                             BorderThickness="1"
                                             CornerRadius="6"

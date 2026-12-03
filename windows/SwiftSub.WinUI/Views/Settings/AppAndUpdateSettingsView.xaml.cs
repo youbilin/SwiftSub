@@ -1,5 +1,4 @@
 using System.Collections.Specialized;
-using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -139,9 +138,27 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
 
     private void OpenDataDir_Click(object sender, RoutedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(ViewModel.DataDir) && Directory.Exists(ViewModel.DataDir))
+        if (!ThemeHelper.TryOpenDirectory(ViewModel.DataDir))
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", ViewModel.DataDir) { UseShellExecute = true });
+            ViewModel.ErrorMessage = "无法打开数据目录，请确认路径存在。";
+        }
+    }
+
+    private void FetchProxyUrlBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            ViewModel.SaveFetchProxy();
+        }
+    }
+
+    private void FixedPortBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            ViewModel.ApplyFixedPort();
         }
     }
 
@@ -157,32 +174,46 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
 
     private async void ExportBackup_Click(object sender, RoutedEventArgs e)
     {
-        var passDialog = ThemeHelper.PrepareDialog(new ExportBackupDialog(), this);
-        if (await passDialog.ShowAsync() != ContentDialogResult.Primary)
+        try
         {
-            return;
-        }
+            var passDialog = new ExportBackupDialog();
+            if (await ThemeHelper.ShowDialogAsync(passDialog, this) != ContentDialogResult.Primary)
+            {
+                return;
+            }
 
-        var suggested = $"swiftsub-backup-{DateTime.Now:yyyyMMdd-HHmm}";
-        var dest = await _fileDialog.PickSaveFileAsync(suggested, "SwiftSub 完整备份", [".ssbak"]);
-        if (!string.IsNullOrWhiteSpace(dest))
+            var suggested = $"swiftsub-backup-{DateTime.Now:yyyyMMdd-HHmm}";
+            var dest = await _fileDialog.PickSaveFileAsync(suggested, "SwiftSub 完整备份", [".ssbak"]);
+            if (!string.IsNullOrWhiteSpace(dest))
+            {
+                ViewModel.ExportBackup(dest, passDialog.Passphrase);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
-            ViewModel.ExportBackup(dest, passDialog.Passphrase);
+            ViewModel.ErrorMessage = $"导出备份失败：{ex.Message}";
         }
     }
 
     private async void RestoreBackup_Click(object sender, RoutedEventArgs e)
     {
-        var src = await _fileDialog.PickOpenFileAsync([".ssbak"]);
-        if (string.IsNullOrWhiteSpace(src))
+        try
         {
-            return;
-        }
+            var src = await _fileDialog.PickOpenFileAsync([".ssbak"]);
+            if (string.IsNullOrWhiteSpace(src))
+            {
+                return;
+            }
 
-        var dialog = ThemeHelper.PrepareDialog(new BackupRestoreConfirmDialog(_engine, src), this);
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.StagedPreview is not null)
+            var dialog = new BackupRestoreConfirmDialog(_engine, src);
+            if (await ThemeHelper.ShowDialogAsync(dialog, this) == ContentDialogResult.Primary && dialog.StagedPreview is not null)
+            {
+                ViewModel.MarkBackupRestoreStaged();
+            }
+        }
+        catch (Exception ex) when (ex is SwiftSubEngineException or IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
-            ViewModel.MarkBackupRestoreStaged();
+            ViewModel.ErrorMessage = $"恢复备份失败：{ex.Message}";
         }
     }
 
@@ -255,18 +286,24 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
             return;
         }
 
-        var qr = ViewModel.EncodeQrSvg(card.LanUrl);
-        var dialog = ThemeHelper.PrepareDialog(
-            new QrCodeDialog(
-                title: $"局域网订阅 · {card.Name}",
-                content: card.LanUrl,
-                svg: qr.Svg,
-                showCredentialWarning: false,
-                suggestedFileName: $"{card.Name}-lan-qr",
-                _clipboard,
-                _fileDialog),
-            this);
-        await dialog.ShowAsync();
+        try
+        {
+            var qr = ViewModel.EncodeQrSvg(card.LanUrl);
+            await ThemeHelper.ShowDialogAsync(
+                new QrCodeDialog(
+                    title: $"局域网订阅 · {card.Name}",
+                    content: card.LanUrl,
+                    svg: qr.Svg,
+                    showCredentialWarning: false,
+                    suggestedFileName: $"{card.Name}-lan-qr",
+                    _clipboard,
+                    _fileDialog),
+                this);
+        }
+        catch (SwiftSubEngineException ex)
+        {
+            ViewModel.ErrorMessage = ex.Message;
+        }
     }
 
     private void RotateConfigToken_Click(object sender, RoutedEventArgs e)
@@ -279,10 +316,9 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
 
     private void OpenReleaseUrl_Click(object sender, RoutedEventArgs e)
     {
-        var url = ViewModel.LatestRelease?.ReleaseUrl;
-        if (!string.IsNullOrWhiteSpace(url) && Uri.TryCreate(url, UriKind.Absolute, out _))
+        if (!ThemeHelper.TryLaunchExternalUrl(ViewModel.LatestRelease?.ReleaseUrl))
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            ViewModel.ErrorMessage = "无法打开更新发布页面，请手动访问 GitHub Releases。";
         }
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml.Controls;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Dialogs;
 
@@ -19,10 +20,10 @@ public sealed partial class SaveCopyDialog : ContentDialog
 
     private void ContentDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
+        ThemeHelper.SetInfoBar(ErrorBar, null);
         if (string.IsNullOrWhiteSpace(CopyNameBox.Text))
         {
-            ErrorBar.Message = "请输入副本名称。";
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, "请输入副本名称。");
             args.Cancel = true;
         }
     }

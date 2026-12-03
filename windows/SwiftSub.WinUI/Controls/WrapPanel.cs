@@ -46,7 +46,9 @@ public sealed partial class WrapPanel : Panel
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        var maxWidth = double.IsInfinity(availableSize.Width) ? double.MaxValue : availableSize.Width;
+        var infiniteWidth = double.IsInfinity(availableSize.Width);
+        var maxWidth = infiniteWidth ? double.MaxValue : availableSize.Width;
+        var childMeasureWidth = infiniteWidth ? double.PositiveInfinity : availableSize.Width;
         var hSpacing = HorizontalSpacing;
         var vSpacing = VerticalSpacing;
 
@@ -62,7 +64,7 @@ public sealed partial class WrapPanel : Panel
                 continue;
             }
 
-            child.Measure(new Size(maxWidth, availableSize.Height));
+            child.Measure(new Size(childMeasureWidth, availableSize.Height));
             var sz = child.DesiredSize;
 
             if (currentX > 0 && currentX + hSpacing + sz.Width > maxWidth)
@@ -83,13 +85,20 @@ public sealed partial class WrapPanel : Panel
         }
 
         desiredWidth = Math.Max(desiredWidth, currentX);
+        if (!infiniteWidth)
+        {
+            desiredWidth = Math.Min(desiredWidth, availableSize.Width);
+        }
+
         var totalHeight = lineHeight > 0 ? currentY + lineHeight : currentY;
         return new Size(desiredWidth, totalHeight);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var maxWidth = finalSize.Width;
+        var maxWidth = double.IsInfinity(finalSize.Width) || double.IsNaN(finalSize.Width)
+            ? double.MaxValue
+            : finalSize.Width;
         var hSpacing = HorizontalSpacing;
         var vSpacing = VerticalSpacing;
 

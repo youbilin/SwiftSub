@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using SwiftSub.ViewModels.Services;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -7,10 +8,27 @@ public sealed class WinUiClipboardService : IClipboardService
 {
     public void SetText(string text)
     {
-        var package = new DataPackage();
-        package.SetText(text ?? string.Empty);
-        Clipboard.SetContent(package);
-        Clipboard.Flush();
+        var value = text ?? string.Empty;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                var package = new DataPackage();
+                package.SetText(value);
+                Clipboard.SetContent(package);
+                Clipboard.Flush();
+                return;
+            }
+            catch (COMException) when (attempt < 2)
+            {
+                // Transient CLIPBRD_E_CANT_OPEN when another process briefly holds the clipboard.
+                Thread.SpinWait(500);
+            }
+            catch (COMException)
+            {
+                return;
+            }
+        }
     }
 
     public async Task<string?> GetTextAsync()
@@ -23,7 +41,7 @@ public sealed class WinUiClipboardService : IClipboardService
                 return await view.GetTextAsync();
             }
         }
-        catch (System.Runtime.InteropServices.COMException)
+        catch (COMException)
         {
         }
 

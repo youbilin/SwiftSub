@@ -5,7 +5,19 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:cfg="using:SwiftSub.ViewModels.Configs"
     xmlns:h="using:SwiftSub.WinUI.Helpers"
+    xmlns:local="using:SwiftSub.WinUI.Views.Configs"
     xmlns:models="using:SwiftSub.Native.Models">
+
+    <Page.Resources>
+        <DataTemplate x:Key="SavedMemberCandidateTemplate" x:DataType="local:SavedMemberCandidateItem">
+            <CheckBox
+                Content="{x:Bind Name}"
+                IsChecked="{x:Bind IsSelected, Mode=OneWay}"
+                MinHeight="28"
+                Tag="{x:Bind}"
+                Click="SavedMemberCandidateCheckBox_Click" />
+        </DataTemplate>
+    </Page.Resources>
 
     <Grid RowDefinitions="Auto,Auto,*" Padding="16,12,16,16" RowSpacing="10">
 
@@ -43,11 +55,25 @@
                         Background="{ThemeResource SwiftSurfaceInsetBrush}"
                         CornerRadius="10"
                         Padding="8,3"
-                        VerticalAlignment="Center">
+                        VerticalAlignment="Center"
+                        Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.Dirty), Mode=OneWay}">
                         <TextBlock
                             Text="{x:Bind ViewModel.StatusSummary, Mode=OneWay}"
                             FontSize="11"
                             Foreground="{ThemeResource SwiftTextMutedBrush}"
+                            VerticalAlignment="Center" />
+                    </Border>
+                    <Border
+                        Background="{ThemeResource SwiftWarningBgBrush}"
+                        CornerRadius="10"
+                        Padding="8,3"
+                        VerticalAlignment="Center"
+                        Visibility="{x:Bind h:UiFormat.Visible(ViewModel.Dirty), Mode=OneWay}">
+                        <TextBlock
+                            Text="{x:Bind ViewModel.StatusSummary, Mode=OneWay}"
+                            FontSize="11"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource SwiftWarningBrush}"
                             VerticalAlignment="Center" />
                     </Border>
 
@@ -159,6 +185,7 @@
             <InfoBar
                 Severity="Warning"
                 IsClosable="False"
+                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.ExternalChange), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.ExternalChange, Mode=OneWay}"
                 Title="检测到外部文件修改"
                 Message="磁盘上的 YAML 文件已被外部工具修改。您可以放弃当前编辑并载入最新文件，或强制覆盖保存。">
@@ -173,6 +200,7 @@
             <InfoBar
                 Severity="Error"
                 IsClosable="False"
+                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.CorruptDraft), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.CorruptDraft, Mode=OneWay}"
                 Title="检测到损坏草稿"
                 Message="上次未保存的草稿解析失败，已为您保留原草稿文件。">
@@ -183,6 +211,7 @@
 
             <InfoBar
                 Severity="{x:Bind h:UiFormat.MihomoSeverity(ViewModel.MihomoCheckOk), Mode=OneWay}"
+                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasMihomoResult), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.HasMihomoResult, Mode=OneWay}"
                 Title="Mihomo 内核校验"
                 Message="{x:Bind ViewModel.MihomoCheckSummary, Mode=OneWay}"
@@ -190,6 +219,7 @@
 
             <InfoBar
                 Severity="Error"
+                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasError), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                 Closed="ErrorInfoBar_Closed" />
@@ -246,68 +276,125 @@
                             FontSize="12" />
                     </Border>
 
-                    <ListView
-                        x:Name="SavedNodesListView"
-                        Grid.Row="2"
-                        Padding="6,4"
-                        ItemsSource="{x:Bind ViewModel.FilteredNodes, Mode=OneWay}"
-                        SelectionMode="None"
-                        CanReorderItems="True"
-                        AllowDrop="True"
-                        DragItemsStarting="SavedNodesListView_DragItemsStarting"
-                        DragItemsCompleted="SavedNodesListView_DragItemsCompleted">
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Padding" Value="2" />
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="models:SavedDocNode">
-                                <Border
-                                    BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="7"
-                                    Padding="8,6">
-                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
-                                        <StackPanel Grid.Column="0" Spacing="2">
-                                            <TextBlock Text="{x:Bind Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
-                                            <TextBlock Text="{x:Bind Protocol}" FontSize="11" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                        </StackPanel>
-                                        <Button
-                                            Grid.Column="1"
-                                            Style="{StaticResource SwiftIconButtonStyle}"
-                                            MinWidth="26"
-                                            MinHeight="26"
-                                            Tag="{x:Bind Name}"
-                                            Click="EditSavedNode_Click"
-                                            ToolTipService.ToolTip="编辑节点">
-                                            <FontIcon Glyph="&#xE70F;" FontSize="12" />
-                                        </Button>
-                                        <Button
-                                            Grid.Column="2"
-                                            Style="{StaticResource SwiftIconButtonStyle}"
-                                            MinWidth="26"
-                                            MinHeight="26"
-                                            Tag="{x:Bind Name}"
-                                            Click="DeleteSavedNode_Click"
-                                            ToolTipService.ToolTip="删除节点">
-                                            <FontIcon Glyph="&#xE74D;" FontSize="12" Foreground="{ThemeResource SwiftDangerBrush}" />
-                                        </Button>
-                                        <ToggleSwitch
-                                            Grid.Column="3"
-                                            MinWidth="0"
-                                            OnContent=""
-                                            OffContent=""
-                                            Margin="0,0,-8,0"
-                                            IsOn="{x:Bind Enabled}"
-                                            Tag="{x:Bind Name}"
-                                            Toggled="SavedNodeEnabled_Toggled" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
+                    <Grid Grid.Row="2">
+                        <ListView
+                            x:Name="SavedNodesListView"
+                            Padding="6,4"
+                            ItemsSource="{x:Bind ViewModel.FilteredNodes, Mode=OneWay}"
+                            SelectionMode="None"
+                            CanReorderItems="True"
+                            AllowDrop="True"
+                            DragItemsStarting="SavedNodesListView_DragItemsStarting"
+                            DragItemsCompleted="SavedNodesListView_DragItemsCompleted">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="2" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="models:SavedDocNode">
+                                    <Border
+                                        BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        Padding="8,6">
+                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                                            <StackPanel
+                                                Grid.Column="0"
+                                                Spacing="2"
+                                                VerticalAlignment="Center"
+                                                Opacity="{x:Bind h:UiFormat.EnabledOpacity(Enabled)}">
+                                                <TextBlock Text="{x:Bind Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Border
+                                                        Background="{ThemeResource SwiftBrandAccentSoftBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="5,0"
+                                                        VerticalAlignment="Center">
+                                                        <TextBlock
+                                                            Text="{x:Bind Protocol}"
+                                                            FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                                            FontSize="10"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{ThemeResource SwiftBrandAccentBrush}" />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Text="{x:Bind Server}"
+                                                        FontSize="11"
+                                                        Foreground="{ThemeResource SwiftTextMutedBrush}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <Button
+                                                Grid.Column="1"
+                                                Style="{StaticResource SwiftIconButtonStyle}"
+                                                MinWidth="26"
+                                                MinHeight="26"
+                                                Tag="{x:Bind Name}"
+                                                Click="EditSavedNode_Click"
+                                                ToolTipService.ToolTip="编辑节点">
+                                                <FontIcon Glyph="&#xE70F;" FontSize="12" />
+                                            </Button>
+                                            <Button
+                                                Grid.Column="2"
+                                                Style="{StaticResource SwiftIconButtonStyle}"
+                                                MinWidth="26"
+                                                MinHeight="26"
+                                                Tag="{x:Bind Name}"
+                                                Click="DeleteSavedNode_Click"
+                                                ToolTipService.ToolTip="删除节点">
+                                                <FontIcon Glyph="&#xE74D;" FontSize="12" Foreground="{ThemeResource SwiftDangerBrush}" />
+                                            </Button>
+                                            <ToggleSwitch
+                                                Grid.Column="3"
+                                                MinWidth="0"
+                                                OnContent=""
+                                                OffContent=""
+                                                Margin="0,0,-8,0"
+                                                IsOn="{x:Bind Enabled}"
+                                                Tag="{x:Bind Name}"
+                                                Toggled="SavedNodeEnabled_Toggled" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+
+                        <!-- Empty / No-Match Nodes Hint -->
+                        <StackPanel
+                            Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasFilteredNodes), Mode=OneWay}"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                            Spacing="6"
+                            Padding="20">
+                            <TextBlock
+                                Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasAnyNodes), Mode=OneWay}"
+                                Text="当前配置暂无节点"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                HorizontalAlignment="Center" />
+                            <TextBlock
+                                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasAnyNodes), Mode=OneWay}"
+                                Text="没有匹配的节点"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                HorizontalAlignment="Center" />
+                            <TextBlock
+                                Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasAnyNodes), Mode=OneWay}"
+                                Text="点击上方「+ 来源同步」从订阅源导入节点。"
+                                FontSize="12"
+                                Foreground="{ThemeResource SwiftTextMutedBrush}"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center" />
+                            <Button
+                                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasNodeSearchQuery), Mode=OneWay}"
+                                Content="清除筛选"
+                                HorizontalAlignment="Center"
+                                Click="ClearSavedNodeSearch_Click" />
+                        </StackPanel>
+                    </Grid>
                 </Grid>
             </Border>
 
@@ -327,11 +414,7 @@
                         <Grid ColumnDefinitions="Auto,*,Auto">
                             <Border
                                 Grid.Column="0"
-                                Background="{ThemeResource SwiftSurfaceInsetBrush}"
-                                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-                                BorderThickness="1"
-                                CornerRadius="7"
-                                Padding="3">
+                                Style="{StaticResource SwiftSegmentedBorderStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="2">
                                     <ToggleButton
                                         Content="策略组"
@@ -381,40 +464,134 @@
                                 <StackPanel x:Name="SavedGroupsHost" Spacing="8" />
                             </StackPanel>
 
-                            <!-- Tab 2: Rules -->
+                            <!-- Tab 2: Rules (Virtualized ListViews + Live Rule Search) -->
                             <StackPanel
                                 Spacing="8"
                                 Visibility="{x:Bind h:UiFormat.VisibleIfSavedTab(ViewModel.ActiveTab, cfg:SavedEditorTab.Rules), Mode=OneWay}">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox
+                                        x:Name="SavedRuleSearchBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="筛选规则关键词（域名、IP、目标策略组…）(Ctrl+F / Esc 清除)"
+                                        Text="{x:Bind ViewModel.RuleSearchQuery, Mode=OneWay}"
+                                        TextChanged="SavedRuleSearchBox_TextChanged"
+                                        PreviewKeyDown="SavedRuleSearchBox_PreviewKeyDown"
+                                        FontSize="12" />
+                                    <Border
+                                        Grid.Column="1"
+                                        Background="{ThemeResource SwiftSurfaceInsetBrush}"
+                                        CornerRadius="10"
+                                        Padding="9,3"
+                                        VerticalAlignment="Center">
+                                        <TextBlock
+                                            Text="{x:Bind ViewModel.RuleMatchSummary, Mode=OneWay}"
+                                            FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                            FontSize="11"
+                                            Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                                    </Border>
+                                </Grid>
+
                                 <TextBlock Text="已启用规则" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                <ListView
-                                    x:Name="ActiveRulesListView"
-                                    MaxHeight="380"
-                                    SelectionMode="None">
-                                    <ListView.ItemContainerStyle>
-                                        <Style TargetType="ListViewItem">
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            <Setter Property="MinHeight" Value="32" />
-                                            <Setter Property="Padding" Value="4,2" />
-                                        </Style>
-                                    </ListView.ItemContainerStyle>
-                                </ListView>
+
+                                <Grid>
+                                    <ListView
+                                        x:Name="ActiveRulesListView"
+                                        MaxHeight="360"
+                                        ItemsSource="{x:Bind ViewModel.ActiveRuleRows, Mode=OneWay}"
+                                        SelectionMode="None"
+                                        Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasActiveRuleRows), Mode=OneWay}"
+                                        ItemContainerStyle="{StaticResource SwiftCompactListViewItemStyle}">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="cfg:SavedRuleRow">
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="4,1">
+                                                    <TextBlock
+                                                        Grid.Column="0"
+                                                        Text="{x:Bind Line}"
+                                                        FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                                        FontSize="12"
+                                                        VerticalAlignment="Center"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        ToolTipService.ToolTip="{x:Bind Line}" />
+                                                    <Button
+                                                        Grid.Column="1"
+                                                        Content="停用"
+                                                        Padding="8,3"
+                                                        FontSize="11"
+                                                        Tag="{x:Bind Index}"
+                                                        Click="DisableSavedRule_Click" />
+                                                    <Button
+                                                        Grid.Column="2"
+                                                        Style="{StaticResource SwiftIconButtonStyle}"
+                                                        MinWidth="26"
+                                                        MinHeight="26"
+                                                        Tag="{x:Bind Index}"
+                                                        Click="DeleteSavedRule_Click"
+                                                        ToolTipService.ToolTip="删除规则">
+                                                        <FontIcon Glyph="&#xE74D;" FontSize="12" Foreground="{ThemeResource SwiftDangerBrush}" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+
+                                    <StackPanel
+                                        Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasActiveRuleRows), Mode=OneWay}"
+                                        Spacing="6"
+                                        Padding="4,10">
+                                        <TextBlock
+                                            Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasAnyActiveRules), Mode=OneWay}"
+                                            Text="暂无已启用规则，可点击右上角「+ 添加规则」。"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                                        <StackPanel
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasAnyActiveRules), Mode=OneWay}">
+                                            <TextBlock
+                                                Text="没有匹配的规则"
+                                                FontSize="12"
+                                                Foreground="{ThemeResource SwiftTextMutedBrush}"
+                                                VerticalAlignment="Center" />
+                                            <Button Content="清除筛选" Padding="8,3" FontSize="11" Click="ClearSavedRuleSearch_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
 
                                 <TextBlock
                                     x:Name="DisabledRulesHeader"
                                     Text="已停用规则"
                                     FontSize="12"
-                                    Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                                    Foreground="{ThemeResource SwiftTextMutedBrush}"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasDisabledRuleRows), Mode=OneWay}" />
                                 <ListView
                                     x:Name="DisabledRulesListView"
                                     MaxHeight="180"
-                                    SelectionMode="None">
-                                    <ListView.ItemContainerStyle>
-                                        <Style TargetType="ListViewItem">
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            <Setter Property="MinHeight" Value="32" />
-                                            <Setter Property="Padding" Value="4,2" />
-                                        </Style>
-                                    </ListView.ItemContainerStyle>
+                                    ItemsSource="{x:Bind ViewModel.DisabledRuleRows, Mode=OneWay}"
+                                    SelectionMode="None"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasDisabledRuleRows), Mode=OneWay}"
+                                    ItemContainerStyle="{StaticResource SwiftCompactListViewItemStyle}">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="cfg:SavedRuleRow">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="4,1">
+                                                <TextBlock
+                                                    Grid.Column="0"
+                                                    Text="{x:Bind Line}"
+                                                    FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                                    FontSize="12"
+                                                    Opacity="0.6"
+                                                    VerticalAlignment="Center"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTipService.ToolTip="{x:Bind Line}" />
+                                                <Button
+                                                    Grid.Column="1"
+                                                    Content="启用"
+                                                    Padding="8,3"
+                                                    FontSize="11"
+                                                    Tag="{x:Bind Index}"
+                                                    Click="EnableSavedRule_Click" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
                                 </ListView>
                             </StackPanel>
 

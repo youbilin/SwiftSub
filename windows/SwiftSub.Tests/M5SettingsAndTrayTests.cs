@@ -120,6 +120,18 @@ public sealed class M5SettingsAndTrayTests
             Assert.Equal("jsdelivr", rulesVm.SelectedMirrorKey);
             Assert.Contains("cdn.jsdelivr.net", rulesVm.BaseUrl, StringComparison.Ordinal);
 
+            // Editing BaseUrl directly auto-updates SelectedMirrorKey to "custom"
+            rulesVm.BaseUrl = "https://mirror.example.org/meta/geo";
+            Assert.Equal("custom", rulesVm.SelectedMirrorKey);
+
+            // Restore jsdelivr preset for persistence consistency
+            rulesVm.SelectMirrorPreset("jsdelivr");
+            Assert.Equal("jsdelivr", rulesVm.SelectedMirrorKey);
+
+            // AppMetadata reads assembly version cleanly
+            Assert.False(string.IsNullOrWhiteSpace(AppMetadata.Version));
+            Assert.StartsWith("v", AppMetadata.VersionTag, StringComparison.Ordinal);
+
             using var appVm = new AppAndUpdateSettingsViewModel(engine, shell, clipboard);
             appVm.Load();
             Assert.True(appVm.ServerRunning);

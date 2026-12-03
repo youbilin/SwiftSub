@@ -16,14 +16,22 @@
         <x:Double x:Key="ContentDialogMaxWidth">700</x:Double>
     </ContentDialog.Resources>
 
-    <StackPanel Width="620" Spacing="10">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+    <StackPanel Width="620" Spacing="10" PreviewKeyDown="DialogRoot_PreviewKeyDown">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <TextBox
                 x:Name="FindBox"
                 Grid.Column="0"
-                PlaceholderText="在 YAML 中查找关键词… (Enter 查找)"
+                PlaceholderText="在 YAML 中查找关键词… (Ctrl+F / Enter 查找)"
+                TextChanged="FindBox_TextChanged"
                 PreviewKeyDown="FindBox_PreviewKeyDown" />
-            <Button Grid.Column="1" Content="查找下一处" Click="FindNext_Click" />
+            <TextBlock
+                x:Name="FindStatusText"
+                Grid.Column="1"
+                FontSize="11"
+                Foreground="{ThemeResource SwiftTextMutedBrush}"
+                VerticalAlignment="Center"
+                Visibility="Collapsed" />
+            <Button Grid.Column="2" Content="查找下一处" Click="FindNext_Click" />
         </Grid>
 
         <TextBox
@@ -36,6 +44,6 @@
             FontFamily="{StaticResource SwiftMonoFontFamily}"
             FontSize="12" />
 
-        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
     </StackPanel>
 </ContentDialog>

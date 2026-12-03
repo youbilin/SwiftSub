@@ -20,6 +20,6 @@
             x:Name="PortBox"
             Header="端口 (port)"
             FontFamily="{StaticResource SwiftMonoFontFamily}" />
-        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
     </StackPanel>
 </ContentDialog>

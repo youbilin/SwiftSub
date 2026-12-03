@@ -44,6 +44,7 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
     private int _dragStartIndex = -1;
     private bool _syncingCombos;
     private bool _subscribedToCard;
+    private string _lastLoadedMemberSearch = string.Empty;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchDebounceTimer;
 
     public PolicyGroupAccordionCard()
@@ -74,6 +75,11 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         }
     }
 
+    private void ExpandedBodyBorder_Loaded(object sender, RoutedEventArgs e)
+    {
+        SyncEditCombos();
+    }
+
     public bool FocusMemberSearchBox()
     {
         if (Card is null || !Card.IsExpanded || Card.IsSystemTarget)
@@ -92,7 +98,7 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
             UpdateLayout();
         }
 
-        if (MemberSearchBox.Visibility == Visibility.Visible)
+        if (MemberSearchBox is not null && MemberSearchBox.Visibility == Visibility.Visible)
         {
             MemberSearchBox.Focus(FocusState.Programmatic);
             MemberSearchBox.SelectAll();
@@ -109,6 +115,8 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
             return;
         }
 
+        self._searchDebounceTimer?.Stop();
+
         if (e.OldValue is PolicyGroupCardViewModel oldCard && self._subscribedToCard)
         {
             oldCard.PropertyChanged -= self.OnCardPropertyChanged;
@@ -117,9 +125,17 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
 
         if (e.NewValue is PolicyGroupCardViewModel newCard)
         {
-            newCard.PropertyChanged += self.OnCardPropertyChanged;
-            self._subscribedToCard = true;
-            self.SyncEditCombos();
+            self._lastLoadedMemberSearch = newCard.MemberSearchQuery;
+            if (self.IsLoaded)
+            {
+                newCard.PropertyChanged += self.OnCardPropertyChanged;
+                self._subscribedToCard = true;
+                self.SyncEditCombos();
+            }
+        }
+        else
+        {
+            self._lastLoadedMemberSearch = string.Empty;
         }
     }
 
@@ -133,7 +149,7 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
 
     private void SyncEditCombos()
     {
-        if (Card is null)
+        if (Card is null || KindComboBox is null || StrategyComboBox is null)
         {
             return;
         }
@@ -141,29 +157,23 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         _syncingCombos = true;
         try
         {
-            var kindTag = Card.EditKind.ToString();
-            foreach (var obj in KindComboBox.Items)
-            {
-                if (obj is ComboBoxItem item && string.Equals(item.Tag as string, kindTag, StringComparison.Ordinal))
-                {
-                    KindComboBox.SelectedItem = item;
-                    break;
-                }
-            }
-
-            foreach (var obj in StrategyComboBox.Items)
-            {
-                if (obj is ComboBoxItem item && string.Equals(item.Tag as string, Card.EditStrategy, StringComparison.Ordinal))
-                {
-                    StrategyComboBox.SelectedItem = item;
-                    break;
-                }
-            }
+            ThemeHelper.SelectComboByTag(KindComboBox, Card.EditKind.ToString());
+            ThemeHelper.SelectComboByTag(StrategyComboBox, Card.EditStrategy);
         }
         finally
         {
             _syncingCombos = false;
         }
+    }
+
+    private void HeaderBorder_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        HeaderHoverBackdrop.Opacity = 1;
+    }
+
+    private void HeaderBorder_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        HeaderHoverBackdrop.Opacity = 0;
     }
 
     private void ToggleExpand_Click(object sender, RoutedEventArgs e)
@@ -195,7 +205,14 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         }
 
         Card.IsEditingSettings = !Card.IsEditingSettings;
+        UpdateLayout();
         SyncEditCombos();
+
+        if (Card.IsEditingSettings && EditNameBox is not null)
+        {
+            EditNameBox.Focus(FocusState.Programmatic);
+            EditNameBox.SelectAll();
+        }
     }
 
     private void DeleteGroup_Click(object sender, RoutedEventArgs e)
@@ -264,10 +281,21 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
 
     private void EditSettingsInput_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter && Card is not null)
+        if (Card is null)
+        {
+            return;
+        }
+
+        if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;
             Workspace?.SavePolicyGroupSettings(Card);
+        }
+        else if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            Card.IsEditingSettings = false;
+            Workspace?.LoadGroupDetail(Card);
         }
     }
 
@@ -344,27 +372,25 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
 
     private void MemberSearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (Card is null || !Card.IsExpanded)
+        if (Card is null || !Card.IsExpanded || MemberSearchBox is null)
         {
             return;
         }
 
-        if (_searchDebounceTimer is null)
+        var current = MemberSearchBox.Text ?? string.Empty;
+        if (string.Equals(current, _lastLoadedMemberSearch, StringComparison.Ordinal))
         {
-            _searchDebounceTimer = DispatcherQueue.CreateTimer();
-            _searchDebounceTimer.Interval = TimeSpan.FromMilliseconds(120);
-            _searchDebounceTimer.IsRepeating = false;
-            _searchDebounceTimer.Tick += (_, _) =>
-            {
-                if (Card is not null && Card.IsExpanded)
-                {
-                    Workspace?.LoadGroupDetail(Card);
-                }
-            };
+            return;
         }
 
-        _searchDebounceTimer.Stop();
-        _searchDebounceTimer.Start();
+        ThemeHelper.Debounce(DispatcherQueue, ref _searchDebounceTimer, 100, () =>
+        {
+            if (Card is not null && Card.IsExpanded)
+            {
+                _lastLoadedMemberSearch = Card.MemberSearchQuery;
+                Workspace?.LoadGroupDetail(Card);
+            }
+        });
     }
 
     private void MemberSearchBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -372,6 +398,12 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         if (e.Key == VirtualKey.Escape && Card is not null)
         {
             _searchDebounceTimer?.Stop();
+            _lastLoadedMemberSearch = string.Empty;
+            if (MemberSearchBox is not null)
+            {
+                MemberSearchBox.Text = string.Empty;
+            }
+
             Card.MemberSearchQuery = string.Empty;
             Card.IsMemberSearchForcedOpen = false;
             Workspace?.LoadGroupDetail(Card);
@@ -419,15 +451,7 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         _dragStartIndex = -1;
 
         var newIndex = Card.SelectedMembers.IndexOf(from);
-        if (newIndex < 0 || newIndex == oldIndex || Card.SelectedMembers.Count < 2)
-        {
-            return;
-        }
-
-        string? to = newIndex < oldIndex
-            ? (newIndex + 1 < Card.SelectedMembers.Count ? Card.SelectedMembers[newIndex + 1] : null)
-            : (newIndex - 1 >= 0 ? Card.SelectedMembers[newIndex - 1] : null);
-
+        var to = ThemeHelper.ResolveReorderTarget(Card.SelectedMembers, oldIndex, newIndex);
         if (!string.IsNullOrWhiteSpace(to))
         {
             Workspace.ReorderGroupMember(Card, from, to);

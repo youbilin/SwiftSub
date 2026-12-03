@@ -20,6 +20,51 @@ public static class UiFormat
 
     public static bool Not(bool value) => !value;
 
+    public static double EnabledOpacity(bool enabled) => enabled ? 1.0 : 0.55;
+
+    public static string SavedRuleToggleLabel(bool enabled) => enabled ? "停用" : "启用";
+
+    public static string FormatFilterGroupSummary(
+        IReadOnlyList<string>? regions,
+        IReadOnlyList<string>? sources,
+        IReadOnlyList<string>? includeKeywords,
+        IReadOnlyList<string>? excludeKeywords)
+    {
+        var parts = new List<string>(4);
+        if (regions is { Count: > 0 })
+        {
+            parts.Add($"地区: {string.Join("/", regions)}");
+        }
+
+        if (sources is { Count: > 0 })
+        {
+            parts.Add($"来源: {string.Join(", ", sources)}");
+        }
+
+        if (includeKeywords is { Count: > 0 })
+        {
+            parts.Add($"包含: {string.Join(", ", includeKeywords)}");
+        }
+
+        if (excludeKeywords is { Count: > 0 })
+        {
+            parts.Add($"排除: {string.Join(", ", excludeKeywords)}");
+        }
+
+        return parts.Count > 0 ? string.Join(" · ", parts) : "匹配全部启用节点";
+    }
+
+    public static string SavedGroupKindLabel(string? kind) => (kind ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "select" => "手动选择",
+        "url-test" => "自动测速",
+        "fallback" => "故障转移",
+        "load-balance" => "负载均衡",
+        "relay" => "链式转发",
+        "" => "手动选择",
+        var other => other,
+    };
+
     public static InfoBarSeverity ToInfoBarSeverity(ToastSeverity severity) => severity switch
     {
         ToastSeverity.Success => InfoBarSeverity.Success,

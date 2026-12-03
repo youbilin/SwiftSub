@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SwiftSub.ViewModels.Settings;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Views.Settings;
 
@@ -55,24 +56,12 @@ public sealed partial class BasicDnsSettingsView : UserControl
         _syncingCombos = true;
         try
         {
-            SelectComboByTag(EnhancedModeCombo, ViewModel.EnhancedMode);
-            SelectComboByTag(FilterModeCombo, ViewModel.FakeIpFilterMode);
+            ThemeHelper.SelectComboByTag(EnhancedModeCombo, ViewModel.EnhancedMode);
+            ThemeHelper.SelectComboByTag(FilterModeCombo, ViewModel.FakeIpFilterMode);
         }
         finally
         {
             _syncingCombos = false;
-        }
-    }
-
-    private static void SelectComboByTag(ComboBox combo, string tag)
-    {
-        foreach (var item in combo.Items)
-        {
-            if (item is ComboBoxItem cbi && string.Equals(cbi.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
-            {
-                combo.SelectedItem = cbi;
-                return;
-            }
         }
     }
 

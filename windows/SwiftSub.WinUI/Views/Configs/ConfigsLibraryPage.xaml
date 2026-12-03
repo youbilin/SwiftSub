@@ -70,6 +70,7 @@
         <InfoBar
             Grid.Row="1"
             Severity="Error"
+            Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasError), Mode=OneWay}"
             IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
             Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
             Closed="ErrorBar_Closed" />
@@ -136,12 +137,12 @@
                                             </Border>
 
                                             <Border
-                                                Background="{ThemeResource SwiftSuccessBrush}"
+                                                Background="{ThemeResource SwiftSuccessSoftBrush}"
                                                 CornerRadius="5"
                                                 Padding="7,2"
                                                 VerticalAlignment="Center"
                                                 Visibility="{x:Bind h:UiFormat.Visible(IsCurrentGenerated)}">
-                                                <TextBlock Text="当前" FontSize="11" Foreground="White" />
+                                                <TextBlock Text="当前" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource SwiftSuccessBrush}" />
                                             </Border>
 
                                             <Border

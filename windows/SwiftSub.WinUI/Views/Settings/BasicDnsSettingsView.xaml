@@ -9,6 +9,7 @@
         <StackPanel Spacing="14" Padding="0,0,4,16">
             <InfoBar
                 Severity="Error"
+                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasError), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                 Closed="ErrorBar_Closed" />
@@ -23,11 +24,7 @@
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                     <Border
                         Grid.Column="0"
-                        Background="{ThemeResource SwiftSurfaceInsetBrush}"
-                        BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-                        BorderThickness="1"
-                        CornerRadius="7"
-                        Padding="3">
+                        Style="{StaticResource SwiftSegmentedBorderStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="2">
                             <ToggleButton
                                 x:Name="FormModeButton"

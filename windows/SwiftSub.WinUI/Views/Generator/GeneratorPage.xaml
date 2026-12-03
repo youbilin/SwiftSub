@@ -39,9 +39,19 @@
                     <Button
                         Style="{StaticResource SwiftIconButtonStyle}"
                         Click="PreviewButton_Click"
-                        ToolTipService.ToolTip="预览完整 YAML 与生成诊断"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.WarningsTooltip, Mode=OneWay}"
                         AutomationProperties.Name="预览 YAML 与诊断">
-                        <FontIcon Glyph="&#xE943;" FontSize="14" />
+                        <Grid>
+                            <FontIcon Glyph="&#xE943;" FontSize="14" />
+                            <Ellipse
+                                Width="7"
+                                Height="7"
+                                Fill="{ThemeResource SwiftWarningBrush}"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Margin="0,-2,-2,0"
+                                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasWarnings), Mode=OneWay}" />
+                        </Grid>
                     </Button>
 
                     <Button
@@ -115,12 +125,13 @@
         <InfoBar
             Grid.Row="1"
             Severity="Error"
+            Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasError), Mode=OneWay}"
             IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
             Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
             Closed="ErrorInfoBar_Closed" />
 
         <!-- Two-Column Workbench Split: Resizable Node Sidebar + Routing Area -->
-        <Grid x:Name="WorkbenchGrid" Grid.Row="2">
+        <Grid x:Name="WorkbenchGrid" Grid.Row="2" SizeChanged="WorkbenchGrid_SizeChanged">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="300" MinWidth="260" />
                 <ColumnDefinition Width="10" />
@@ -138,7 +149,7 @@
                 EditNodeRequested="NodeSidebar_EditNodeRequested"
                 ShareNodeQrRequested="NodeSidebar_ShareNodeQrRequested" />
 
-            <!-- Interactive Sidebar Splitter -->
+            <!-- Interactive Sidebar Splitter (pure ThemeResource accent hover bar) -->
             <controls:ResizeSplitterBorder
                 x:Name="SplitterThumb"
                 Grid.Column="1"
@@ -156,6 +167,16 @@
                     Height="44"
                     CornerRadius="1"
                     Background="{ThemeResource SwiftBorderItemBrush}"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center" />
+                <Border
+                    x:Name="SplitterAccentBar"
+                    Width="2"
+                    Height="68"
+                    CornerRadius="1"
+                    Background="{ThemeResource SwiftBrandAccentBrush}"
+                    Opacity="0"
+                    IsHitTestVisible="False"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center" />
             </controls:ResizeSplitterBorder>
@@ -178,11 +199,7 @@
                             <!-- Segmented Switcher: 策略组 / 链式 -->
                             <Border
                                 Grid.Column="0"
-                                Background="{ThemeResource SwiftSurfaceInsetBrush}"
-                                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-                                BorderThickness="1"
-                                CornerRadius="7"
-                                Padding="3">
+                                Style="{StaticResource SwiftSegmentedBorderStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="2">
                                     <ToggleButton
                                         Content="策略组"
@@ -201,7 +218,7 @@
                             <Button
                                 Grid.Column="1"
                                 Visibility="{x:Bind h:UiFormat.VisibleIfRoutingTab(ViewModel.ActiveRoutingTab, gen:RoutingSectionTab.Groups), Mode=OneWay}"
-                                Command="{x:Bind ViewModel.ToggleAddGroupPanelCommand}"
+                                Click="ToggleAddGroupPanel_Click"
                                 ToolTipService.ToolTip="新建策略组、按条件筛选组或恢复内置组"
                                 AutomationProperties.Name="新建或恢复策略组">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
@@ -274,7 +291,8 @@
                                     Padding="12">
                                     <StackPanel Spacing="10">
                                         <TextBox
-                                            PlaceholderText="输入新策略组名称，如：流媒体 / 办公专线"
+                                            x:Name="NewGroupNameBox"
+                                            PlaceholderText="输入新策略组名称，如：流媒体 / 办公专线 (Enter 创建 / Esc 关闭)"
                                             PreviewKeyDown="NewGroupName_PreviewKeyDown"
                                             Text="{x:Bind ViewModel.NewGroupName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
@@ -352,7 +370,8 @@
                                         <DataTemplate x:DataType="gen:PolicyGroupCardViewModel">
                                             <controls:PolicyGroupAccordionCard
                                                 Card="{x:Bind}"
-                                                Loaded="PolicyGroupCard_Loaded" />
+                                                Loaded="PolicyGroupCard_Loaded"
+                                                Unloaded="PolicyGroupCard_Unloaded" />
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
@@ -378,12 +397,18 @@
                                                     CornerRadius="8"
                                                     Padding="12,8">
                                                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                                                        <TextBlock
-                                                            Grid.Column="0"
-                                                            Text="{x:Bind Name}"
-                                                            FontSize="13"
-                                                            FontWeight="SemiBold"
-                                                            VerticalAlignment="Center" />
+                                                        <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                                            <TextBlock
+                                                                Text="{x:Bind Name}"
+                                                                FontSize="13"
+                                                                FontWeight="SemiBold"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock
+                                                                Text="{x:Bind h:UiFormat.FormatFilterGroupSummary(Regions, Sources, IncludeKeywords, ExcludeKeywords)}"
+                                                                FontSize="11"
+                                                                Foreground="{ThemeResource SwiftTextMutedBrush}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
                                                         <Button
                                                             Grid.Column="1"
                                                             Style="{StaticResource SwiftIconButtonStyle}"

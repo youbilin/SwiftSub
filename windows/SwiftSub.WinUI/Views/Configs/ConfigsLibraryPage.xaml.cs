@@ -101,7 +101,7 @@ public sealed partial class ConfigsLibraryPage : Page
         try
         {
             var qr = ViewModel.EncodeQrSvg(card.LanUrl);
-            var dialog = ThemeHelper.PrepareDialog(
+            await ThemeHelper.ShowDialogAsync(
                 new QrCodeDialog(
                     title: $"局域网订阅 · {card.Name}",
                     content: card.LanUrl,
@@ -111,7 +111,6 @@ public sealed partial class ConfigsLibraryPage : Page
                     _clipboard,
                     _fileDialog),
                 this);
-            await dialog.ShowAsync();
         }
         catch (SwiftSubEngineException ex)
         {
@@ -135,8 +134,8 @@ public sealed partial class ConfigsLibraryPage : Page
         try
         {
             var revisions = ViewModel.ListRevisions(id);
-            var dialog = ThemeHelper.PrepareDialog(new ConfigHistoryDialog(card.Name, revisions), this);
-            await dialog.ShowAsync();
+            var dialog = new ConfigHistoryDialog(card.Name, revisions);
+            await ThemeHelper.ShowDialogAsync(dialog, this);
 
             if (dialog.SelectedRollbackRevisionId is long revId)
             {
@@ -170,8 +169,8 @@ public sealed partial class ConfigsLibraryPage : Page
             return;
         }
 
-        var dialog = ThemeHelper.PrepareDialog(new ConfirmDeleteDialog(card.Name), this);
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        var dialog = new ConfirmDeleteDialog(card.Name);
+        if (await ThemeHelper.ShowDialogAsync(dialog, this) == ContentDialogResult.Primary)
         {
             ViewModel.DeleteConfig(id);
         }

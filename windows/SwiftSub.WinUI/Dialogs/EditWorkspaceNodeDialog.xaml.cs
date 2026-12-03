@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Controls;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
+using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Dialogs;
 
@@ -26,13 +27,12 @@ public sealed partial class EditWorkspaceNodeDialog : ContentDialog
     {
         try
         {
-            ErrorBar.IsOpen = false;
+            ThemeHelper.SetInfoBar(ErrorBar, null);
             _viewModel.SaveNodeEdit(_nodeKey, NameBox.Text.Trim(), ProxyYamlBox.Text);
         }
         catch (SwiftSubEngineException ex)
         {
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
             args.Cancel = true;
         }
     }

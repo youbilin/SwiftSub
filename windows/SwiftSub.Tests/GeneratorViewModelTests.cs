@@ -284,4 +284,197 @@ public sealed class GeneratorViewModelTests(ITestOutputHelper output)
             }
         }
     }
+
+    [Fact]
+    public void CollectionSync_ReconcileViewModels_And_ReconcileByKey_PreserveIdentityOnReorderAndScale()
+    {
+        var items = new System.Collections.ObjectModel.ObservableCollection<MutableBox>();
+        var initial = Enumerable.Range(0, 500).Select(i => (Key: $"k{i}", Value: i)).ToList();
+
+        CollectionSync.ReconcileViewModels(
+            items,
+            initial,
+            b => b.Key,
+            s => s.Key,
+            s => new MutableBox(s.Key, s.Value),
+            (b, s) => b.Value = s.Value,
+            StringComparer.Ordinal);
+
+        Assert.Equal(500, items.Count);
+        var ref0 = items[0];
+        var ref250 = items[250];
+        var ref499 = items[499];
+
+        // Reverse order, drop odd items below 20, insert 2 new items
+        var next = initial
+            .Where(s => s.Value >= 20 || s.Value % 2 == 0)
+            .Reverse()
+            .ToList();
+        next.Insert(0, ("new-head", 9001));
+        next.Add(("new-tail", 9002));
+
+        CollectionSync.ReconcileViewModels(
+            items,
+            next,
+            b => b.Key,
+            s => s.Key,
+            s => new MutableBox(s.Key, s.Value),
+            (b, s) => b.Value = s.Value,
+            StringComparer.Ordinal);
+
+        Assert.Equal(next.Count, items.Count);
+        Assert.Equal("new-head", items[0].Key);
+        Assert.Equal("new-tail", items[^1].Key);
+        Assert.Same(ref499, items[1]);
+        Assert.Same(ref250, items.Single(x => x.Key == "k250"));
+        Assert.Same(ref0, items[^2]);
+
+        // ReconcileByKey reorder + update check
+        var records = new System.Collections.ObjectModel.ObservableCollection<string>(["a", "b", "c", "d"]);
+        CollectionSync.ReconcileByKey(records, ["d", "b", "e", "a"], s => s, StringComparer.Ordinal);
+        Assert.Equal(["d", "b", "e", "a"], records);
+    }
+
+    [Fact]
+    public void CollectionSync_SubsequenceFastPath_ClearFilterFrom10To1000PreservesSurvivingIdentity()
+    {
+        var items = new System.Collections.ObjectModel.ObservableCollection<MutableBox>();
+        var full = Enumerable.Range(0, 1000).Select(i => (Key: $"k{i:D4}", Value: i)).ToList();
+        var filtered = full.Where(x => x.Value % 100 == 0).ToList(); // 10 items
+
+        CollectionSync.ReconcileViewModels(
+            items,
+            filtered,
+            b => b.Key,
+            s => s.Key,
+            s => new MutableBox(s.Key, s.Value),
+            (b, s) => b.Value = s.Value,
+            StringComparer.Ordinal);
+
+        Assert.Equal(10, items.Count);
+        var survivingRefs = items.ToDictionary(x => x.Key, x => x, StringComparer.Ordinal);
+
+        var sw = Stopwatch.StartNew();
+        CollectionSync.ReconcileViewModels(
+            items,
+            full,
+            b => b.Key,
+            s => s.Key,
+            s => new MutableBox(s.Key, s.Value),
+            (b, s) => b.Value = s.Value,
+            StringComparer.Ordinal);
+        var elapsedMs = sw.Elapsed.TotalMilliseconds;
+
+        Assert.Equal(1000, items.Count);
+        for (int i = 0; i < 1000; i++)
+        {
+            Assert.Equal($"k{i:D4}", items[i].Key);
+            if (survivingRefs.TryGetValue(items[i].Key, out var prevRef))
+            {
+                Assert.Same(prevRef, items[i]);
+            }
+        }
+
+        output.WriteLine($"CollectionSync subsequence restore 10->1000 took {elapsedMs:F2} ms");
+        Assert.True(elapsedMs < 50.0, $"Expected fast subsequence reconcile < 50ms, got {elapsedMs:F2} ms");
+    }
+
+    [Fact]
+    public void MainShellViewModel_RecoversFromDispatcherRefusal_And_IgnoresPostDisposeEvents()
+    {
+        var queue = new Queue<Action>();
+        var flakyDispatcher = new ToggleableDispatcherService(queue) { AcceptEnqueue = false };
+        using var engine = new MockEngineClient();
+        var shell = new MainShellViewModel(engine, flakyDispatcher, new NullThemeService());
+        shell.StartEngine(new EngineBootOptions("mock", "swiftsub.exe", false, AppMetadata.Version));
+
+        var received = new List<EngineEvent>();
+        shell.EngineEventDispatched += (_, ev) => received.Add(ev);
+
+        // First event fails TryEnqueue; drain flag must reset so subsequent events still dispatch once dispatcher accepts.
+        engine.EmitEvent(new EngineEvent.Toast(ToastSeverity.Info, "queued-while-refused"));
+        Assert.Empty(queue);
+
+        flakyDispatcher.AcceptEnqueue = true;
+        engine.EmitEvent(new EngineEvent.Toast(ToastSeverity.Success, "queued-after-recover"));
+        Assert.Single(queue);
+        queue.Dequeue()();
+
+        Assert.Equal(2, received.Count);
+        Assert.Equal("queued-after-recover", shell.ToastMessage);
+
+        // Disposing drops any subsequent late events cleanly.
+        shell.Dispose();
+        engine.EmitEvent(new EngineEvent.Toast(ToastSeverity.Error, "late-after-dispose"));
+        Assert.Empty(queue);
+        Assert.Equal(2, received.Count);
+    }
+
+    [Fact]
+    public void MainShellViewModel_CoalescesDuplicateStateChangedEventsInSameDispatchBatch()
+    {
+        var queue = new Queue<Action>();
+        var deferredDispatcher = new QueuedDispatcherService(queue);
+        using var engine = new MockEngineClient();
+        using var shell = new MainShellViewModel(engine, deferredDispatcher, new NullThemeService());
+        shell.StartEngine(new EngineBootOptions("mock", "swiftsub.exe", false, "2.0.1"));
+
+        var received = new List<EngineEvent>();
+        shell.EngineEventDispatched += (_, ev) => received.Add(ev);
+
+        // Emit a burst of redundant StateChanged events plus two distinct Toasts before UI drains
+        engine.EmitEvent(new EngineEvent.StateChanged(StateDomain.NodesAndSubscriptions, 1));
+        engine.EmitEvent(new EngineEvent.StateChanged(StateDomain.GeneratorWorkspace, 2));
+        engine.EmitEvent(new EngineEvent.StateChanged(StateDomain.NodesAndSubscriptions, 3));
+        engine.EmitEvent(new EngineEvent.Toast(ToastSeverity.Info, "first"));
+        engine.EmitEvent(new EngineEvent.StateChanged(StateDomain.SavedConfigs, 4));
+        engine.EmitEvent(new EngineEvent.StateChanged(StateDomain.SavedConfigs, 5));
+        engine.EmitEvent(new EngineEvent.Toast(ToastSeverity.Success, "second"));
+
+        // Only a single drain callback should be scheduled for the whole burst
+        Assert.Single(queue);
+        while (queue.Count > 0)
+        {
+            queue.Dequeue()();
+        }
+
+        // Duplicate NodesAndSubscriptions, covered GeneratorWorkspace, and duplicate SavedConfigs are coalesced;
+        // both Toasts are preserved in exact order.
+        Assert.Equal(4, received.Count);
+        Assert.Equal(new EngineEvent.StateChanged(StateDomain.NodesAndSubscriptions, 1), received[0]);
+        Assert.Equal(new EngineEvent.Toast(ToastSeverity.Info, "first"), received[1]);
+        Assert.Equal(new EngineEvent.StateChanged(StateDomain.SavedConfigs, 4), received[2]);
+        Assert.Equal(new EngineEvent.Toast(ToastSeverity.Success, "second"), received[3]);
+    }
+
+    private sealed class MutableBox(string key, int value)
+    {
+        public string Key { get; } = key;
+        public int Value { get; set; } = value;
+    }
+
+    private sealed class QueuedDispatcherService(Queue<Action> queue) : IDispatcherService
+    {
+        public bool TryEnqueue(Action action)
+        {
+            queue.Enqueue(action);
+            return true;
+        }
+    }
+
+    private sealed class ToggleableDispatcherService(Queue<Action> queue) : IDispatcherService
+    {
+        public bool AcceptEnqueue { get; set; } = true;
+
+        public bool TryEnqueue(Action action)
+        {
+            if (!AcceptEnqueue)
+            {
+                return false;
+            }
+
+            queue.Enqueue(action);
+            return true;
+        }
+    }
 }

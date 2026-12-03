@@ -19,28 +19,14 @@
         <ListView
             x:Name="SubscriptionsListView"
             MaxHeight="170"
-            SelectionMode="None">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Padding" Value="0,3" />
-                    <Setter Property="MinHeight" Value="0" />
-                </Style>
-            </ListView.ItemContainerStyle>
-        </ListView>
+            SelectionMode="None"
+            ItemContainerStyle="{StaticResource SwiftStretchListViewItemStyle}" />
 
         <TextBlock Text="最近刷新日志（最多 40 条）" FontSize="13" FontWeight="SemiBold" />
         <ListView
             x:Name="LogsListView"
             MaxHeight="130"
-            SelectionMode="None">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Padding" Value="4,2" />
-                    <Setter Property="MinHeight" Value="0" />
-                </Style>
-            </ListView.ItemContainerStyle>
-        </ListView>
+            SelectionMode="None"
+            ItemContainerStyle="{StaticResource SwiftStretchListViewItemStyle}" />
     </StackPanel>
 </ContentDialog>

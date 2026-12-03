@@ -1,7 +1,9 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using SwiftSub.Native.Models;
+using SwiftSub.ViewModels;
 using SwiftSub.ViewModels.Generator;
 using SwiftSub.WinUI.Helpers;
 
@@ -10,13 +12,37 @@ namespace SwiftSub.WinUI.Dialogs;
 public sealed partial class SubscriptionLogsDialog : ContentDialog
 {
     private readonly GeneratorViewModel _viewModel;
+    private readonly MainShellViewModel _shell;
 
     public SubscriptionLogsDialog(GeneratorViewModel viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         _viewModel = viewModel;
+        _shell = App.Current.Services.GetRequiredService<MainShellViewModel>();
         InitializeComponent();
-        Loaded += (_, _) => Reload();
+        Opened += OnDialogOpened;
+        Closed += OnDialogClosed;
+    }
+
+    private void OnDialogOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
+    {
+        _shell.EngineEventDispatched -= OnEngineEventDispatched;
+        _shell.EngineEventDispatched += OnEngineEventDispatched;
+        Reload();
+    }
+
+    private void OnDialogClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
+    {
+        _shell.EngineEventDispatched -= OnEngineEventDispatched;
+    }
+
+    private void OnEngineEventDispatched(object? sender, EngineEvent ev)
+    {
+        if (ev is EngineEvent.RefreshStateChanged
+            or EngineEvent.StateChanged { Domain: StateDomain.NodesAndSubscriptions })
+        {
+            Reload();
+        }
     }
 
     private void Reload()
@@ -24,10 +50,18 @@ public sealed partial class SubscriptionLogsDialog : ContentDialog
         var snap = _viewModel.GetSubscriptionsAndLogs(40);
         SubscriptionsListView.Items.Clear();
 
+        var hasRemoteSubs = false;
         foreach (var sub in snap.Subscriptions)
         {
+            if (!string.IsNullOrWhiteSpace(sub.Url))
+            {
+                hasRemoteSubs = true;
+            }
+
             SubscriptionsListView.Items.Add(BuildSubscriptionCard(sub));
         }
+
+        IsPrimaryButtonEnabled = hasRemoteSubs;
 
         if (snap.Subscriptions.Count == 0)
         {
@@ -51,13 +85,14 @@ public sealed partial class SubscriptionLogsDialog : ContentDialog
         }
         else
         {
+            var mono = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"];
             foreach (var log in snap.Logs)
             {
                 var status = log.Ok ? "成功" : "失败";
                 LogsListView.Items.Add(new TextBlock
                 {
                     Text = $"[{UiFormat.FormatTimestamp(log.CreatedAt)}] {status} · {log.Message ?? "—"}",
-                    FontFamily = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"],
+                    FontFamily = mono,
                     FontSize = 11,
                     TextWrapping = TextWrapping.Wrap,
                 });

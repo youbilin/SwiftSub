@@ -25,6 +25,9 @@ public sealed partial class MainShellViewModel : ObservableObject, IDisposable
     private readonly IEngineClient _engine;
     private readonly IDispatcherService _dispatcher;
     private readonly IThemeService _themeService;
+    private readonly Lock _eventQueueLock = new();
+    private readonly Queue<EngineEvent> _pendingEvents = new();
+    private bool _eventDrainScheduled;
     private bool _subscribed;
     private bool _disposed;
 
@@ -274,7 +277,85 @@ public sealed partial class MainShellViewModel : ObservableObject, IDisposable
     private void OnNativeEngineEvent(object? sender, EngineEvent ev)
     {
         // Strictly enqueue onto UI thread and return immediately to avoid deadlocking Rust workers.
-        _dispatcher.TryEnqueue(() => HandleEngineEventOnUiThread(ev));
+        // Coalesce bursts into a single drain pass so back-to-back StateChanged events never thrash the UI.
+        bool shouldSchedule;
+        lock (_eventQueueLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _pendingEvents.Enqueue(ev);
+            shouldSchedule = !_eventDrainScheduled;
+            if (shouldSchedule)
+            {
+                _eventDrainScheduled = true;
+            }
+        }
+
+        if (shouldSchedule && !_dispatcher.TryEnqueue(DrainPendingEventsOnUiThread))
+        {
+            // Dispatcher refused the callback (e.g. shutting down or not yet attached);
+            // clear the scheduled flag so future events can still schedule once attached.
+            lock (_eventQueueLock)
+            {
+                _eventDrainScheduled = false;
+            }
+        }
+    }
+
+    private void DrainPendingEventsOnUiThread()
+    {
+        List<EngineEvent> batch;
+        lock (_eventQueueLock)
+        {
+            _eventDrainScheduled = false;
+            if (_disposed || _pendingEvents.Count == 0)
+            {
+                _pendingEvents.Clear();
+                return;
+            }
+
+            batch = new List<EngineEvent>(_pendingEvents.Count);
+            while (_pendingEvents.Count > 0)
+            {
+                batch.Add(_pendingEvents.Dequeue());
+            }
+        }
+
+        // Deduplicate identical StateChanged domains within the same UI batch while preserving order of all other events.
+        HashSet<StateDomain>? seenDomains = null;
+        var hasNodesDomain = false;
+        foreach (var ev in batch)
+        {
+            if (ev is EngineEvent.StateChanged { Domain: StateDomain.NodesAndSubscriptions })
+            {
+                hasNodesDomain = true;
+                break;
+            }
+        }
+
+        foreach (var ev in batch)
+        {
+            if (ev is EngineEvent.StateChanged stateChanged)
+            {
+                seenDomains ??= [];
+                if (!seenDomains.Add(stateChanged.Domain))
+                {
+                    continue;
+                }
+
+                // NodesAndSubscriptions triggers RefreshAll() (nodes + workspace), so a trailing
+                // GeneratorWorkspace change in the same burst is already covered.
+                if (hasNodesDomain && stateChanged.Domain == StateDomain.GeneratorWorkspace)
+                {
+                    continue;
+                }
+            }
+
+            HandleEngineEventOnUiThread(ev);
+        }
     }
 
     private void HandleEngineEventOnUiThread(EngineEvent ev)

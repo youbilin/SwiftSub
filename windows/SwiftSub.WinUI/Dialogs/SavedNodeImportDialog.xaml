@@ -28,6 +28,6 @@
             Content="同步移除该来源中已下线的旧节点"
             IsChecked="False" />
 
-        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
     </StackPanel>
 </ContentDialog>

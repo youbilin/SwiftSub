@@ -20,6 +20,7 @@ public sealed partial class SettingsPage : Page, IShortcutHandlerPage
     public bool HandleSaveShortcut() => _activeSubTab switch
     {
         0 => BasicDnsView.HandleSaveShortcut(),
+        1 => RuleSourcesView.HandleSaveShortcut(),
         2 => TemplatesView.HandleSaveShortcut(),
         _ => false,
     };
@@ -31,7 +32,7 @@ public sealed partial class SettingsPage : Page, IShortcutHandlerPage
     private void TemplatesTab_Click(object sender, RoutedEventArgs e) => SelectSubTab(2);
     private void AppUpdateTab_Click(object sender, RoutedEventArgs e) => SelectSubTab(3);
 
-    private void SelectSubTab(int index)
+    public void SelectSubTab(int index)
     {
         _activeSubTab = index;
         BasicDnsTab.IsChecked = index == 0;

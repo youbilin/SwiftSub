@@ -38,7 +38,17 @@ public sealed partial class QrCodeDialog : ContentDialog
 
     private async void QrCodeDialog_Loaded(object sender, RoutedEventArgs e)
     {
-        QrImage.Source = await SvgRendererHelper.FromSvgStringAsync(_svg);
+        try
+        {
+            QrImage.Source = await SvgRendererHelper.FromSvgStringAsync(_svg);
+        }
+        catch (Exception ex) when (ex is IOException or System.Runtime.InteropServices.COMException)
+        {
+            SecurityWarningBar.Severity = InfoBarSeverity.Error;
+            SecurityWarningBar.Message = $"二维码渲染失败：{ex.Message}";
+            SecurityWarningBar.Visibility = Visibility.Visible;
+            SecurityWarningBar.IsOpen = true;
+        }
     }
 
     private void ContentDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
@@ -57,6 +67,13 @@ public sealed partial class QrCodeDialog : ContentDialog
             {
                 await File.WriteAllTextAsync(dest, _svg);
             }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            SecurityWarningBar.Severity = InfoBarSeverity.Error;
+            SecurityWarningBar.Message = $"导出 SVG 失败：{ex.Message}";
+            SecurityWarningBar.Visibility = Visibility.Visible;
+            SecurityWarningBar.IsOpen = true;
         }
         finally
         {

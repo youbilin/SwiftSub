@@ -97,7 +97,7 @@ public partial class App : Application
             DataDir: _dataDir,
             ExePath: exePath,
             DemoMode: _launchOptions.DemoMode,
-            AppVersion: "2.0.1"));
+            AppVersion: AppMetadata.Version));
 
         generatorVm.InitializeFromEngine();
         shellVm.SelectTab(_launchOptions.InitialTab);
@@ -122,14 +122,22 @@ public partial class App : Application
             shellVm.PrepareCloseAndShutdown();
         };
 
-        // Poll native Windows wakeup event every 250ms to restore/activate window when a 2nd process launches.
+        // Poll native Windows wakeup event to restore/activate window when a 2nd process launches.
+        // Relax interval while hidden in tray so Efficiency Mode sleeps longer with fewer CPU wakeups.
         _wakeupTimer = queue.CreateTimer();
-        _wakeupTimer.Interval = TimeSpan.FromMilliseconds(250);
+        _wakeupTimer.Interval = TimeSpan.FromMilliseconds(_launchOptions.StartMinimized ? 750 : 250);
         _wakeupTimer.Tick += (_, _) =>
         {
             if (_singleInstanceGuard.PollWakeup())
             {
                 mainWindow.RestoreAndActivate();
+            }
+        };
+        mainWindow.TrayVisibilityChanged += (_, hiddenToTray) =>
+        {
+            if (_wakeupTimer is not null)
+            {
+                _wakeupTimer.Interval = TimeSpan.FromMilliseconds(hiddenToTray ? 750 : 250);
             }
         };
         _wakeupTimer.Start();

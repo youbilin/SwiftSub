@@ -12,6 +12,6 @@
 
     <StackPanel Width="400" Spacing="10">
         <TextBox x:Name="CopyNameBox" Header="新配置名称" />
-        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" />
+        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
     </StackPanel>
 </ContentDialog>

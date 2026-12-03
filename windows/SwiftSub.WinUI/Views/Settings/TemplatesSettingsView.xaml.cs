@@ -97,7 +97,9 @@ public sealed partial class TemplatesSettingsView : UserControl
     {
         if (sender is FrameworkElement { Tag: Preset preset })
         {
-            ViewModel.OpenCopyPresetEditor(preset, $"{preset} 自定义副本");
+            var presetCard = ViewModel.Builtins.FirstOrDefault(b => b.Preset == preset);
+            var displayName = string.IsNullOrWhiteSpace(presetCard?.Name) ? preset.ToString() : presetCard.Name;
+            ViewModel.OpenCopyPresetEditor(preset, $"{displayName} 自定义副本");
             RenderEditorUi();
         }
     }
@@ -136,14 +138,12 @@ public sealed partial class TemplatesSettingsView : UserControl
 
         var tpl = ViewModel.CustomTemplates.FirstOrDefault(t => t.Id == id);
         var tplName = tpl?.Name ?? "自定义模板";
-        var dialog = ThemeHelper.PrepareDialog(
-            new ConfirmDeleteDialog(
-                itemName: tplName,
-                title: "确认删除自定义模板",
-                message: $"确定要删除自定义模板「{tplName}」吗？",
-                warning: "删除后将无法恢复该模板定义，但不会影响已保存到「我的配置」中的配置文件。"),
-            this);
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        var dialog = new ConfirmDeleteDialog(
+            itemName: tplName,
+            title: "确认删除自定义模板",
+            message: $"确定要删除自定义模板「{tplName}」吗？",
+            warning: "删除后将无法恢复该模板定义，但不会影响已保存到「我的配置」中的配置文件。");
+        if (await ThemeHelper.ShowDialogAsync(dialog, this) == ContentDialogResult.Primary)
         {
             ViewModel.DeleteCustomTemplate(id);
         }
@@ -174,6 +174,15 @@ public sealed partial class TemplatesSettingsView : UserControl
     {
         ViewModel.CreateEditorGroup();
         RenderEditorUi();
+    }
+
+    private async void OpenTemplateRulePickerAsync(string groupName)
+    {
+        var result = await ThemeHelper.ShowDialogAsync(new WorkspaceRulePickerDialog(ViewModel, groupName), this);
+        if (result == ContentDialogResult.Primary && ViewModel.IsEditorOpen)
+        {
+            RenderEditorUi();
+        }
     }
 
     private void RenderEditorUi()
@@ -211,6 +220,8 @@ public sealed partial class TemplatesSettingsView : UserControl
         var expandedBorder = ThemeHelper.GetBrush(this, "SwiftBorderExpandedBrush");
         var headerExpandedBg = ThemeHelper.GetBrush(this, "SwiftBrandAccentSoftBrush");
         var mutedBrush = ThemeHelper.GetBrush(this, "SwiftTextMutedBrush");
+        var dangerBrush = ThemeHelper.GetBrush(this, "SwiftDangerBrush");
+        var iconBtnStyle = (Style)Application.Current.Resources["SwiftIconButtonStyle"];
         var mono = (FontFamily)Application.Current.Resources["SwiftMonoFontFamily"];
 
         foreach (var group in ViewModel.EditorGroups)
@@ -227,7 +238,7 @@ public sealed partial class TemplatesSettingsView : UserControl
 
             var expandBtn = new Button
             {
-                Style = (Style)Application.Current.Resources["SwiftIconButtonStyle"],
+                Style = iconBtnStyle,
                 Content = new FontIcon
                 {
                     Glyph = UiFormat.ExpandChevronGlyph(isExpanded),
@@ -272,12 +283,17 @@ public sealed partial class TemplatesSettingsView : UserControl
             {
                 var delBtn = new Button
                 {
-                    Content = "删除组",
-                    FontSize = 11,
-                    Padding = new Thickness(8, 3, 8, 3),
+                    Style = iconBtnStyle,
+                    Content = new FontIcon { Glyph = "", FontSize = 13, Foreground = dangerBrush },
                 };
+                ToolTipService.SetToolTip(delBtn, "删除自定义策略组");
                 delBtn.Click += (_, _) =>
                 {
+                    if (string.Equals(ViewModel.ExpandedGroupName, groupName, StringComparison.Ordinal))
+                    {
+                        ViewModel.ExpandedGroupName = null;
+                    }
+
                     ViewModel.MutateEditor(new TemplateEditorAction.DeleteGroup(customIdx));
                     RenderEditorUi();
                 };
@@ -297,43 +313,82 @@ public sealed partial class TemplatesSettingsView : UserControl
             if (isExpanded)
             {
                 var body = new StackPanel { Spacing = 8 };
+                var ruleSets = ViewModel.RuleSetsForGroup(groupName);
+                var manualRules = ViewModel.ManualRulesForGroup(groupName);
+
+                // Action row: open full 129-rule catalog / URL / manual picker
+                var actionBar = new Grid { ColumnSpacing = 8 };
+                actionBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                actionBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                actionBar.Children.Add(new TextBlock
+                {
+                    Text = ruleSets.Count + manualRules.Count > 0
+                        ? $"已配置 {ruleSets.Count} 条规则集 · {manualRules.Count} 条手写规则"
+                        : "该组暂无分流规则，点击右侧添加规则集、链接或手写规则。",
+                    FontSize = 11,
+                    Foreground = mutedBrush,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+
+                var addPickerBtn = new Button
+                {
+                    Padding = new Thickness(10, 4, 10, 4),
+                    Content = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 5,
+                        Children =
+                        {
+                            new FontIcon { Glyph = "", FontSize = 11 },
+                            new TextBlock { Text = "新增规则", FontSize = 12 },
+                        },
+                    },
+                };
+                addPickerBtn.Click += (_, _) => OpenTemplateRulePickerAsync(groupName);
+                Grid.SetColumn(addPickerBtn, 1);
+                actionBar.Children.Add(addPickerBtn);
+                body.Children.Add(actionBar);
 
                 // Rule sets belonging to this group
-                foreach (var rs in ViewModel.RuleSetsForGroup(groupName))
+                foreach (var rs in ruleSets)
                 {
                     var rsId = rs.Id;
                     var row = new Grid { ColumnSpacing = 6 };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                    row.Children.Add(new TextBlock
+                    var title = new TextBlock
                     {
-                        Text = $"{rs.Name} ({rs.Source})",
+                        Text = rs.Name,
                         FontSize = 12,
                         VerticalAlignment = VerticalAlignment.Center,
-                    });
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        Opacity = UiFormat.EnabledOpacity(rs.Enabled),
+                    };
+                    ToolTipService.SetToolTip(title, $"{rs.Name} ({rs.Source})");
+                    row.Children.Add(title);
 
-                    var toggleBtn = new Button
+                    var srcText = new TextBlock
                     {
-                        Content = rs.Enabled ? "停用" : "启用",
+                        Text = rs.Source,
                         FontSize = 11,
-                        Padding = new Thickness(7, 2, 7, 2),
+                        Foreground = mutedBrush,
+                        VerticalAlignment = VerticalAlignment.Center,
                     };
-                    toggleBtn.Click += (_, _) =>
-                    {
-                        ViewModel.MutateEditor(new TemplateEditorAction.ToggleRuleSet(rsId, !rs.Enabled));
-                        RenderEditorUi();
-                    };
-                    Grid.SetColumn(toggleBtn, 1);
-                    row.Children.Add(toggleBtn);
+                    Grid.SetColumn(srcText, 1);
+                    row.Children.Add(srcText);
 
                     var removeBtn = new Button
                     {
-                        Content = "移除",
-                        FontSize = 11,
-                        Padding = new Thickness(7, 2, 7, 2),
+                        Style = iconBtnStyle,
+                        MinWidth = 26,
+                        MinHeight = 26,
+                        Content = new FontIcon { Glyph = "", FontSize = 12, Foreground = dangerBrush },
                     };
+                    ToolTipService.SetToolTip(removeBtn, "移除规则集");
                     removeBtn.Click += (_, _) =>
                     {
                         ViewModel.MutateEditor(new TemplateEditorAction.RemoveRuleSet(rsId));
@@ -342,31 +397,64 @@ public sealed partial class TemplatesSettingsView : UserControl
                     Grid.SetColumn(removeBtn, 2);
                     row.Children.Add(removeBtn);
 
-                    body.Children.Add(row);
+                    var rsSwitch = new ToggleSwitch
+                    {
+                        MinWidth = 0,
+                        OnContent = string.Empty,
+                        OffContent = string.Empty,
+                        Margin = new Thickness(0, 0, -8, 0),
+                        IsOn = rs.Enabled,
+                    };
+                    var initialEnabled = rs.Enabled;
+                    rsSwitch.Toggled += (_, _) =>
+                    {
+                        if (rsSwitch.IsOn != initialEnabled)
+                        {
+                            ViewModel.MutateEditor(new TemplateEditorAction.ToggleRuleSet(rsId, rsSwitch.IsOn));
+                            RenderEditorUi();
+                        }
+                    };
+                    Grid.SetColumn(rsSwitch, 3);
+                    row.Children.Add(rsSwitch);
+
+                    body.Children.Add(new Border
+                    {
+                        Background = cardBrush,
+                        BorderBrush = subtleBorder,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(8, 4, 8, 4),
+                        Child = row,
+                    });
                 }
 
                 // Manual rules belonging to this group
-                foreach (var mr in ViewModel.ManualRulesForGroup(groupName))
+                foreach (var mr in manualRules)
                 {
                     var mrIdx = mr.Index;
                     var row = new Grid { ColumnSpacing = 6 };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                    row.Children.Add(new TextBlock
+                    var lineTb = new TextBlock
                     {
                         Text = mr.Line,
                         FontFamily = mono,
                         FontSize = 12,
                         VerticalAlignment = VerticalAlignment.Center,
-                    });
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                    };
+                    ToolTipService.SetToolTip(lineTb, mr.Line);
+                    row.Children.Add(lineTb);
 
                     var delBtn = new Button
                     {
-                        Content = "删除",
-                        FontSize = 11,
-                        Padding = new Thickness(7, 2, 7, 2),
+                        Style = iconBtnStyle,
+                        MinWidth = 26,
+                        MinHeight = 26,
+                        Content = new FontIcon { Glyph = "", FontSize = 12, Foreground = dangerBrush },
                     };
+                    ToolTipService.SetToolTip(delBtn, "删除手写规则");
                     delBtn.Click += (_, _) =>
                     {
                         ViewModel.MutateEditor(new TemplateEditorAction.DeleteManualRule(mrIdx));
@@ -375,43 +463,37 @@ public sealed partial class TemplatesSettingsView : UserControl
                     Grid.SetColumn(delBtn, 1);
                     row.Children.Add(delBtn);
 
-                    body.Children.Add(row);
+                    body.Children.Add(new Border
+                    {
+                        Background = cardBrush,
+                        BorderBrush = subtleBorder,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(8, 4, 8, 4),
+                        Child = row,
+                    });
                 }
 
-                // Inline 3-mode rule adder: Catalog / URL / Manual
-                var adderGrid = new Grid { ColumnSpacing = 6 };
-                adderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                adderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                adderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-                var modeCombo = new ComboBox { SelectedIndex = 0, Width = 110 };
-                modeCombo.Items.Add("手写规则");
-                modeCombo.Items.Add("规则链接");
-                modeCombo.Items.Add("规则库 ID");
-                Grid.SetColumn(modeCombo, 0);
-                adderGrid.Children.Add(modeCombo);
+                // Quick inline manual rule entry (Enter to add immediately)
+                var quickGrid = new Grid { ColumnSpacing = 6 };
+                quickGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                quickGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var inputBox = new TextBox
                 {
                     FontFamily = mono,
                     FontSize = 12,
-                    PlaceholderText = "例如：DOMAIN-SUFFIX,example.com 或规则集 URL / 内置规则 ID",
+                    PlaceholderText = "快速添加手写规则，例如：DOMAIN-SUFFIX,example.com (Enter 添加)",
                 };
-                Grid.SetColumn(inputBox, 1);
-                adderGrid.Children.Add(inputBox);
+                Grid.SetColumn(inputBox, 0);
+                quickGrid.Children.Add(inputBox);
 
-                void SubmitInlineRule()
+                void SubmitQuickRule()
                 {
                     var text = inputBox.Text.Trim();
                     if (string.IsNullOrWhiteSpace(text)) return;
 
-                    var ok = modeCombo.SelectedIndex switch
-                    {
-                        0 => ViewModel.MutateEditor(new TemplateEditorAction.UpsertManualRule(null, groupName, text)),
-                        1 => ViewModel.MutateEditor(new TemplateEditorAction.AddCustomRuleUrl(groupName, text)),
-                        _ => ViewModel.MutateEditor(new TemplateEditorAction.AddCatalogRule(groupName, text)),
-                    };
-                    if (ok)
+                    if (ViewModel.MutateEditor(new TemplateEditorAction.UpsertManualRule(null, groupName, text)))
                     {
                         RenderEditorUi();
                     }
@@ -422,16 +504,16 @@ public sealed partial class TemplatesSettingsView : UserControl
                     if (eArgs.Key == VirtualKey.Enter)
                     {
                         eArgs.Handled = true;
-                        SubmitInlineRule();
+                        SubmitQuickRule();
                     }
                 };
 
-                var addBtn = new Button { Content = "添加", Padding = new Thickness(10, 4, 10, 4) };
-                addBtn.Click += (_, _) => SubmitInlineRule();
-                Grid.SetColumn(addBtn, 2);
-                adderGrid.Children.Add(addBtn);
+                var addBtn = new Button { Content = "快速添加", Padding = new Thickness(10, 4, 10, 4) };
+                addBtn.Click += (_, _) => SubmitQuickRule();
+                Grid.SetColumn(addBtn, 1);
+                quickGrid.Children.Add(addBtn);
 
-                body.Children.Add(adderGrid);
+                body.Children.Add(quickGrid);
 
                 cardPanel.Children.Add(new Border
                 {

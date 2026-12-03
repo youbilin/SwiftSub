@@ -1,29 +1,121 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
+using SwiftSub.ViewModels.Settings;
 using SwiftSub.WinUI.Helpers;
 
 namespace SwiftSub.WinUI.Dialogs;
 
+public sealed partial class WorkspaceRuleCatalogItem : ObservableObject
+{
+    public string Id { get; }
+    public string Name { get; }
+    public bool IsSelectable { get; }
+    public bool ShowCurrentTargetBadge { get; }
+    public string CurrentTargetBadge { get; }
+    public string SourceLabel { get; }
+
+    [ObservableProperty]
+    public partial bool IsChecked { get; set; }
+
+    public WorkspaceRuleCatalogItem(
+        string id,
+        string name,
+        bool isChecked,
+        bool isSelectable,
+        bool showCurrentTargetBadge,
+        string currentTargetBadge,
+        string sourceLabel)
+    {
+        Id = id;
+        Name = name;
+        IsChecked = isChecked;
+        IsSelectable = isSelectable;
+        ShowCurrentTargetBadge = showCurrentTargetBadge;
+        CurrentTargetBadge = currentTargetBadge;
+        SourceLabel = sourceLabel;
+    }
+}
+
 public sealed partial class WorkspaceRulePickerDialog : ContentDialog
 {
-    private readonly GeneratorViewModel _viewModel;
+    private readonly Func<string, string?, string?, IReadOnlyList<RuleCatalogCandidate>> _searchCatalog;
+    private readonly Action<string, IReadOnlyList<string>, bool> _addCatalogRules;
+    private readonly Action<string, string> _addCustomRuleUrl;
+    private readonly Action<string, string> _addManualRule;
     private readonly string _targetGroupName;
     private readonly HashSet<string> _selectedRuleIds = new(StringComparer.Ordinal);
+    private DispatcherQueueTimer? _searchDebounceTimer;
     private int _activeTab;
     private bool _initializingSources = true;
 
     public WorkspaceRulePickerDialog(GeneratorViewModel viewModel, string targetGroupName)
+        : this(
+            targetGroupName,
+            supportsMoveExisting: true,
+            searchCatalog: (target, src, q) => viewModel.SearchRuleCatalog(target, src, q),
+            addCatalogRules: (target, ids, move) => viewModel.AddCatalogRulesToGroup(target, ids, move),
+            addCustomRuleUrl: (target, url) => _ = viewModel.AddCustomRuleUrl(target, url),
+            addManualRule: (target, line) => viewModel.UpsertManualRule(null, target, line))
     {
         ArgumentNullException.ThrowIfNull(viewModel);
-        _viewModel = viewModel;
+    }
+
+    public WorkspaceRulePickerDialog(TemplatesViewModel viewModel, string targetGroupName)
+        : this(
+            targetGroupName,
+            supportsMoveExisting: false,
+            searchCatalog: (target, src, q) => viewModel.SearchRuleCatalog(target, src, q),
+            addCatalogRules: (target, ids, _) =>
+            {
+                foreach (var id in ids)
+                {
+                    if (!viewModel.MutateEditor(new TemplateEditorAction.AddCatalogRule(target, id)))
+                    {
+                        throw new SwiftSubEngineException(EngineErrorKind.Validation, viewModel.ErrorMessage ?? "添加内置规则集失败");
+                    }
+                }
+            },
+            addCustomRuleUrl: (target, url) =>
+            {
+                if (!viewModel.MutateEditor(new TemplateEditorAction.AddCustomRuleUrl(target, url)))
+                {
+                    throw new SwiftSubEngineException(EngineErrorKind.Validation, viewModel.ErrorMessage ?? "添加自定义规则链接失败");
+                }
+            },
+            addManualRule: (target, line) =>
+            {
+                if (!viewModel.MutateEditor(new TemplateEditorAction.UpsertManualRule(null, target, line)))
+                {
+                    throw new SwiftSubEngineException(EngineErrorKind.Validation, viewModel.ErrorMessage ?? "添加手写规则失败");
+                }
+            })
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+    }
+
+    private WorkspaceRulePickerDialog(
+        string targetGroupName,
+        bool supportsMoveExisting,
+        Func<string, string?, string?, IReadOnlyList<RuleCatalogCandidate>> searchCatalog,
+        Action<string, IReadOnlyList<string>, bool> addCatalogRules,
+        Action<string, string> addCustomRuleUrl,
+        Action<string, string> addManualRule)
+    {
         _targetGroupName = targetGroupName;
+        _searchCatalog = searchCatalog;
+        _addCatalogRules = addCatalogRules;
+        _addCustomRuleUrl = addCustomRuleUrl;
+        _addManualRule = addManualRule;
         InitializeComponent();
 
         Title = $"为「{targetGroupName}」添加规则";
+        MoveExistingCheckBox.Visibility = supportsMoveExisting ? Visibility.Visible : Visibility.Collapsed;
 
-        var all = _viewModel.SearchRuleCatalog(_targetGroupName, null, null);
+        var all = _searchCatalog(_targetGroupName, null, null);
         CatalogTabBtn.Content = $"内置规则库 ({all.Count})";
         var sources = all.Select(c => c.Source).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToList();
         SourceFilterBox.Items.Add("全部来源");
@@ -35,6 +127,7 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
         SourceFilterBox.SelectedIndex = 0;
         _initializingSources = false;
         Loaded += (_, _) => ReloadCatalog();
+        Closed += (_, _) => _searchDebounceTimer?.Stop();
     }
 
     private void CatalogTab_Click(object sender, RoutedEventArgs e) => SetActiveTab(0);
@@ -50,7 +143,7 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
         CatalogPanel.Visibility = tab == 0 ? Visibility.Visible : Visibility.Collapsed;
         CustomUrlPanel.Visibility = tab == 1 ? Visibility.Visible : Visibility.Collapsed;
         ManualPanel.Visibility = tab == 2 ? Visibility.Visible : Visibility.Collapsed;
-        ErrorBar.IsOpen = false;
+        ThemeHelper.SetInfoBar(ErrorBar, null);
         UpdatePrimaryButtonLabel();
     }
 
@@ -61,149 +154,109 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
             : "添加到此策略组";
     }
 
-    private void CatalogFilter_Changed(object sender, TextChangedEventArgs e) => ReloadCatalog();
+    private void CatalogFilter_Changed(object sender, TextChangedEventArgs e)
+    {
+        ThemeHelper.Debounce(DispatcherQueue, ref _searchDebounceTimer, 90, ReloadCatalog);
+    }
 
     private void SourceFilterBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_initializingSources)
         {
+            _searchDebounceTimer?.Stop();
             ReloadCatalog();
         }
+    }
+
+    private void CatalogItemCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { Tag: WorkspaceRuleCatalogItem item } cb)
+        {
+            return;
+        }
+
+        var isChecked = cb.IsChecked == true;
+        item.IsChecked = isChecked;
+        if (isChecked)
+        {
+            _selectedRuleIds.Add(item.Id);
+        }
+        else
+        {
+            _selectedRuleIds.Remove(item.Id);
+        }
+
+        UpdatePrimaryButtonLabel();
     }
 
     private void ReloadCatalog()
     {
         var sourceFilter = SourceFilterBox.SelectedIndex > 0 ? SourceFilterBox.SelectedItem as string : null;
         var query = string.IsNullOrWhiteSpace(CatalogSearchBox.Text) ? null : CatalogSearchBox.Text.Trim();
-        var items = _viewModel.SearchRuleCatalog(_targetGroupName, sourceFilter, query);
+        var items = _searchCatalog(_targetGroupName, sourceFilter, query);
 
-        CatalogListView.Items.Clear();
-        if (items.Count == 0)
-        {
-            CatalogListView.Items.Add(new TextBlock
-            {
-                Text = "没有匹配的内置规则集",
-                FontSize = 12,
-                Opacity = 0.7,
-                Margin = new Thickness(4, 12, 4, 12),
-            });
-            return;
-        }
-
-        var warningBg = ThemeHelper.GetBrush(this, "SwiftWarningBgBrush");
-        var warningFg = ThemeHelper.GetBrush(this, "SwiftWarningBrush");
-
+        var rows = new List<WorkspaceRuleCatalogItem>(items.Count);
         foreach (var item in items)
         {
-            var grid = new Grid { ColumnSpacing = 8 };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var cb = new CheckBox
-            {
-                Content = item.Name,
-                IsChecked = item.AddedInTarget || _selectedRuleIds.Contains(item.Id),
-                IsEnabled = !item.AddedInTarget,
-            };
-            var ruleId = item.Id;
-            cb.Click += (_, _) =>
-            {
-                if (cb.IsChecked == true)
-                {
-                    _selectedRuleIds.Add(ruleId);
-                }
-                else
-                {
-                    _selectedRuleIds.Remove(ruleId);
-                }
-
-                UpdatePrimaryButtonLabel();
-            };
-            Grid.SetColumn(cb, 0);
-            grid.Children.Add(cb);
-
-            if (!string.IsNullOrWhiteSpace(item.CurrentTarget) && !item.AddedInTarget)
-            {
-                var moveBadge = new Border
-                {
-                    Background = warningBg,
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(6, 1, 6, 1),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Child = new TextBlock
-                    {
-                        Text = $"当前在 {item.CurrentTarget}",
-                        FontSize = 10,
-                        Foreground = warningFg,
-                    },
-                };
-                Grid.SetColumn(moveBadge, 1);
-                grid.Children.Add(moveBadge);
-            }
-
-            var sourceTag = new TextBlock
-            {
-                Text = $"{item.Source} · {item.Format}",
-                FontSize = 11,
-                Opacity = 0.7,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            Grid.SetColumn(sourceTag, 2);
-            grid.Children.Add(sourceTag);
-
-            CatalogListView.Items.Add(grid);
+            var showMoveBadge = !string.IsNullOrWhiteSpace(item.CurrentTarget) && !item.AddedInTarget;
+            rows.Add(new WorkspaceRuleCatalogItem(
+                id: item.Id,
+                name: item.Name,
+                isChecked: item.AddedInTarget || _selectedRuleIds.Contains(item.Id),
+                isSelectable: !item.AddedInTarget,
+                showCurrentTargetBadge: showMoveBadge,
+                currentTargetBadge: showMoveBadge ? $"当前在 {item.CurrentTarget}" : string.Empty,
+                sourceLabel: $"{item.Source} · {item.Format}"));
         }
+
+        CatalogListView.ItemsSource = rows;
+        EmptyCatalogText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ContentDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         try
         {
-            ErrorBar.IsOpen = false;
+            ThemeHelper.SetInfoBar(ErrorBar, null);
             if (_activeTab == 0)
             {
                 if (_selectedRuleIds.Count == 0)
                 {
-                    ErrorBar.Message = "请至少勾选一条规则集。";
-                    ErrorBar.IsOpen = true;
+                    ThemeHelper.SetInfoBar(ErrorBar, "请至少勾选一条规则集。");
                     args.Cancel = true;
                     return;
                 }
 
-                _viewModel.AddCatalogRulesToGroup(_targetGroupName, [.. _selectedRuleIds], MoveExistingCheckBox.IsChecked == true);
+                _addCatalogRules(_targetGroupName, [.. _selectedRuleIds], MoveExistingCheckBox.IsChecked == true);
             }
             else if (_activeTab == 1)
             {
                 var url = CustomUrlBox.Text.Trim();
                 if (string.IsNullOrWhiteSpace(url))
                 {
-                    ErrorBar.Message = "请输入规则集链接。";
-                    ErrorBar.IsOpen = true;
+                    ThemeHelper.SetInfoBar(ErrorBar, "请输入规则集链接。");
                     args.Cancel = true;
                     return;
                 }
 
-                _viewModel.AddCustomRuleUrl(_targetGroupName, url);
+                _addCustomRuleUrl(_targetGroupName, url);
             }
             else
             {
                 var line = ManualRuleBox.Text.Trim();
                 if (string.IsNullOrWhiteSpace(line))
                 {
-                    ErrorBar.Message = "请输入手写规则行。";
-                    ErrorBar.IsOpen = true;
+                    ThemeHelper.SetInfoBar(ErrorBar, "请输入手写规则行。");
                     args.Cancel = true;
                     return;
                 }
 
-                _viewModel.UpsertManualRule(null, _targetGroupName, line);
+                _addManualRule(_targetGroupName, line);
             }
         }
         catch (SwiftSubEngineException ex)
         {
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
             args.Cancel = true;
         }
     }

@@ -17,6 +17,13 @@
             <StackPanel>
                 <!-- Accordion Header Row -->
                 <Grid>
+                    <!-- Pure ThemeResource subtle pointer hover backdrop -->
+                    <Border
+                        x:Name="HeaderHoverBackdrop"
+                        Background="{ThemeResource SwiftHoverSubtleBrush}"
+                        CornerRadius="9"
+                        Opacity="0"
+                        IsHitTestVisible="False" />
                     <!-- Pure ThemeResource expanded header accent backdrop (always tracks live theme) -->
                     <Border
                         Background="{ThemeResource SwiftBrandAccentSoftBrush}"
@@ -24,8 +31,11 @@
                         Visibility="{x:Bind h:UiFormat.Visible(Card.IsExpanded), Mode=OneWay}" />
                     <Border
                         x:Name="HeaderBorder"
+                        Background="Transparent"
                         CornerRadius="9"
-                        Padding="12,10">
+                        Padding="12,10"
+                        PointerEntered="HeaderBorder_PointerEntered"
+                        PointerExited="HeaderBorder_PointerExited">
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
                     <FontIcon
                         Grid.Column="0"
@@ -50,6 +60,7 @@
                         Spacing="2"
                         VerticalAlignment="Center"
                         Background="Transparent"
+                        Opacity="{x:Bind h:UiFormat.EnabledOpacity(Card.Enabled), Mode=OneWay}"
                         Tapped="HeaderTitle_Tapped">
                         <TextBlock
                             Text="{x:Bind Card.Name, Mode=OneWay}"
@@ -98,9 +109,11 @@
                     </Border>
                 </Grid>
 
-            <!-- Expanded Accordion Body -->
+            <!-- Expanded Accordion Body (deferred via x:Load so collapsed cards stay ultra-lightweight) -->
             <Border
-                Visibility="{x:Bind h:UiFormat.Visible(Card.IsExpanded), Mode=OneWay}"
+                x:Name="ExpandedBodyBorder"
+                x:Load="{x:Bind Card.IsExpanded, Mode=OneWay}"
+                Loaded="ExpandedBodyBorder_Loaded"
                 Background="{ThemeResource SwiftSurfaceInsetBrush}"
                 BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
                 BorderThickness="0,1,0,0"
@@ -125,6 +138,7 @@
 
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                                 <TextBox
+                                    x:Name="EditNameBox"
                                     Grid.Column="0"
                                     Header="名称"
                                     PreviewKeyDown="EditSettingsInput_PreviewKeyDown"
@@ -156,15 +170,18 @@
                                     Grid.Column="0"
                                     Header="测速 URL（留空使用全局默认）"
                                     FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                    PreviewKeyDown="EditSettingsInput_PreviewKeyDown"
                                     Text="{x:Bind Card.EditTestUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Column="1"
                                     Header="测速间隔 (秒)"
+                                    PreviewKeyDown="EditSettingsInput_PreviewKeyDown"
                                     Text="{x:Bind Card.EditTestInterval, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBox
                                     Grid.Column="2"
                                     Header="容差 (ms)"
                                     Visibility="{x:Bind h:UiFormat.Visible(Card.ShowToleranceOption), Mode=OneWay}"
+                                    PreviewKeyDown="EditSettingsInput_PreviewKeyDown"
                                     Text="{x:Bind Card.EditTestTolerance, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
 
@@ -206,12 +223,12 @@
                             Visibility="{x:Bind h:UiFormat.Collapsed(Card.IsSystemTarget), Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="2">
                                 <ToggleButton
-                                    Content="节点成员"
+                                    Content="{x:Bind Card.NodesTabLabel, Mode=OneWay}"
                                     Style="{StaticResource SwiftSegmentButtonStyle}"
                                     IsChecked="{x:Bind h:UiFormat.IsGroupTab(Card.ActiveTab, gen:GroupDetailTab.Nodes), Mode=OneWay}"
                                     Click="NodesTab_Click" />
                                 <ToggleButton
-                                    Content="分流规则"
+                                    Content="{x:Bind Card.RulesTabLabel, Mode=OneWay}"
                                     Style="{StaticResource SwiftSegmentButtonStyle}"
                                     IsChecked="{x:Bind h:UiFormat.IsGroupTab(Card.ActiveTab, gen:GroupDetailTab.Rules), Mode=OneWay}"
                                     Click="RulesTab_Click" />
@@ -254,6 +271,7 @@
                                     Click="BatchDeselectFiltered_Click" />
                                 <Button
                                     Content="清空已选"
+                                    IsEnabled="{x:Bind Card.HasSelectedMembers, Mode=OneWay}"
                                     Visibility="{x:Bind h:UiFormat.Collapsed(Card.HasMemberSearch), Mode=OneWay}"
                                     Click="ClearMembers_Click" />
                             </StackPanel>
@@ -290,14 +308,8 @@
                                 CanReorderItems="True"
                                 AllowDrop="True"
                                 DragItemsStarting="MembersListView_DragItemsStarting"
-                                DragItemsCompleted="MembersListView_DragItemsCompleted">
-                                <ListView.ItemContainerStyle>
-                                    <Style TargetType="ListViewItem">
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                        <Setter Property="MinHeight" Value="30" />
-                                        <Setter Property="Padding" Value="0,1" />
-                                    </Style>
-                                </ListView.ItemContainerStyle>
+                                DragItemsCompleted="MembersListView_DragItemsCompleted"
+                                ItemContainerStyle="{StaticResource SwiftCompactListViewItemStyle}">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
                                         <Border
@@ -336,14 +348,8 @@
                             <ListView
                                 MaxHeight="220"
                                 ItemsSource="{x:Bind Card.Candidates, Mode=OneWay}"
-                                SelectionMode="None">
-                                <ListView.ItemContainerStyle>
-                                    <Style TargetType="ListViewItem">
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                        <Setter Property="MinHeight" Value="30" />
-                                        <Setter Property="Padding" Value="0,1" />
-                                    </Style>
-                                </ListView.ItemContainerStyle>
+                                SelectionMode="None"
+                                ItemContainerStyle="{StaticResource SwiftCompactListViewItemStyle}">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="models:GroupMemberCandidate">
                                         <Grid ColumnDefinitions="*,Auto" Padding="4,2">

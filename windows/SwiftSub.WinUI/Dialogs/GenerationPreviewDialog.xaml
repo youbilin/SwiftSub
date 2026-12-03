@@ -25,10 +25,12 @@
             Visibility="Collapsed"
             Title="生成提醒" />
 
-        <StackPanel Orientation="Horizontal" Spacing="6">
-            <ToggleButton x:Name="YamlTabBtn" Content="完整 YAML" IsChecked="True" Click="YamlTab_Click" />
-            <ToggleButton x:Name="TraceTabBtn" Content="生成诊断 (JSON)" Click="TraceTab_Click" />
-        </StackPanel>
+        <Border Style="{StaticResource SwiftSegmentedBorderStyle}" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <ToggleButton x:Name="YamlTabBtn" Style="{StaticResource SwiftSegmentButtonStyle}" Content="完整 YAML" IsChecked="True" Click="YamlTab_Click" />
+                <ToggleButton x:Name="TraceTabBtn" Style="{StaticResource SwiftSegmentButtonStyle}" Content="生成诊断 (JSON)" Click="TraceTab_Click" />
+            </StackPanel>
+        </Border>
 
         <TextBox
             x:Name="ContentBox"

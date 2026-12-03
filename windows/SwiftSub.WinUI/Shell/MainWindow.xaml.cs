@@ -29,11 +29,14 @@ public sealed partial class MainWindow : Window
     public FrameworkElement RootElement => ShellRoot;
     public IRelayCommand RestoreWindowCommand { get; }
 
+    public event EventHandler<bool>? TrayVisibilityChanged;
+
     private readonly IEngineClient _engine;
     private readonly GeneratorViewModel _generator;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _toastTimer;
     private TrayIconController? _trayController;
     private bool _forceExit;
+    private bool _isPointerOverToast;
 
     public MainWindow(
         MainShellViewModel viewModel,
@@ -47,6 +50,11 @@ public sealed partial class MainWindow : Window
 
         InitializeComponent();
         ContentFrame.CacheSize = 4;
+
+        var toastShadow = new ThemeShadow();
+        toastShadow.Receivers.Add(ContentFrame);
+        GlobalToastInfoBar.Shadow = toastShadow;
+        GlobalToastInfoBar.Translation = new System.Numerics.Vector3(0, 0, 24);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -95,11 +103,13 @@ public sealed partial class MainWindow : Window
     public void HideToTrayWithEfficiencyMode()
     {
         this.Hide(enableEfficiencyMode: true);
+        TrayVisibilityChanged?.Invoke(this, true);
     }
 
     public void RestoreAndActivate()
     {
         this.Show(disableEfficiencyMode: true);
+        TrayVisibilityChanged?.Invoke(this, false);
         if (AppWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Minimized)
         {
             presenter.Restore();
@@ -165,8 +175,51 @@ public sealed partial class MainWindow : Window
         }
         else if (e.PropertyName == nameof(MainShellViewModel.ToastSequence) && ViewModel.IsToastOpen)
         {
-            _toastTimer.Stop();
+            RestartToastTimer();
+        }
+    }
+
+    private void RestartToastTimer()
+    {
+        _toastTimer.Stop();
+        _toastTimer.Interval = ViewModel.ToastSeverity is Native.Models.ToastSeverity.Error or Native.Models.ToastSeverity.Warning
+            ? TimeSpan.FromSeconds(5.0)
+            : TimeSpan.FromSeconds(3.2);
+        if (!_isPointerOverToast)
+        {
             _toastTimer.Start();
+        }
+    }
+
+    private void GlobalToastInfoBar_CloseButtonClick(InfoBar sender, object args)
+    {
+        _isPointerOverToast = false;
+        _toastTimer.Stop();
+    }
+
+    private void GlobalToastInfoBar_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _isPointerOverToast = true;
+        _toastTimer.Stop();
+    }
+
+    private void GlobalToastInfoBar_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _isPointerOverToast = false;
+        if (ViewModel.IsToastOpen)
+        {
+            _toastTimer.Interval = TimeSpan.FromSeconds(1.8);
+            _toastTimer.Start();
+        }
+    }
+
+    private void ServerStatusPill_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SelectTab(ShellTab.Settings);
+        NavigateForTab(ShellTab.Settings);
+        if (ContentFrame.Content is SettingsPage settingsPage)
+        {
+            settingsPage.SelectSubTab(3);
         }
     }
 
@@ -225,15 +278,52 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (ContentFrame.Content is not IShortcutHandlerPage handler)
-        {
-            return;
-        }
-
         var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
             .HasFlag(CoreVirtualKeyStates.Down);
         var shiftDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
             .HasFlag(CoreVirtualKeyStates.Down);
+        var altDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu)
+            .HasFlag(CoreVirtualKeyStates.Down);
+
+        // Global tab navigation shortcuts (Ctrl+1/2/3) & Alt+Left back from saved config editor
+        if (ctrlDown && !altDown && !shiftDown)
+        {
+            if (e.Key == VirtualKey.Number1)
+            {
+                ViewModel.SelectTab(ShellTab.Generator);
+                NavigateForTab(ShellTab.Generator);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == VirtualKey.Number2)
+            {
+                ViewModel.SelectTab(ShellTab.Configs);
+                NavigateForTab(ShellTab.Configs);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == VirtualKey.Number3)
+            {
+                ViewModel.SelectTab(ShellTab.Settings);
+                NavigateForTab(ShellTab.Settings);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (altDown && e.Key == VirtualKey.Left && ContentFrame.Content is SavedConfigEditorPage)
+        {
+            ContentFrame.Navigate(typeof(ConfigsLibraryPage), null, new SuppressNavigationTransitionInfo());
+            e.Handled = true;
+            return;
+        }
+
+        if (ContentFrame.Content is not IShortcutHandlerPage handler)
+        {
+            return;
+        }
 
         if (ctrlDown && e.Key == VirtualKey.S)
         {

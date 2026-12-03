@@ -10,6 +10,7 @@
         <StackPanel Spacing="14" Padding="0,0,4,16">
             <InfoBar
                 Severity="Error"
+                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasError), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                 Closed="ErrorBar_Closed" />
@@ -17,6 +18,7 @@
             <InfoBar
                 Severity="Warning"
                 IsClosable="False"
+                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.BackupRestorePending), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.BackupRestorePending, Mode=OneWay}"
                 Title="备份恢复待生效"
                 Message="已暂存一份备份恢复请求，将在下次启动 SwiftSub 时自动应用（原数据库将保留为 .bak）。" />
@@ -61,11 +63,13 @@
 
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <TextBlock Grid.Column="0" Text="界面外观主题" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                            <ToggleButton Content="跟随系统" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsTheme(ViewModel.ThemeMode, models:ThemeMode.System), Mode=OneWay}" Click="ThemeSystem_Click" />
-                            <ToggleButton Content="浅色" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsTheme(ViewModel.ThemeMode, models:ThemeMode.Light), Mode=OneWay}" Click="ThemeLight_Click" />
-                            <ToggleButton Content="深色" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsTheme(ViewModel.ThemeMode, models:ThemeMode.Dark), Mode=OneWay}" Click="ThemeDark_Click" />
-                        </StackPanel>
+                        <Border Grid.Column="1" Style="{StaticResource SwiftSegmentedBorderStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <ToggleButton Content="跟随系统" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsTheme(ViewModel.ThemeMode, models:ThemeMode.System), Mode=OneWay}" Click="ThemeSystem_Click" />
+                                <ToggleButton Content="浅色" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsTheme(ViewModel.ThemeMode, models:ThemeMode.Light), Mode=OneWay}" Click="ThemeLight_Click" />
+                                <ToggleButton Content="深色" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsTheme(ViewModel.ThemeMode, models:ThemeMode.Dark), Mode=OneWay}" Click="ThemeDark_Click" />
+                            </StackPanel>
+                        </Border>
                     </Grid>
 
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -111,11 +115,13 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="订阅与规则抓取代理" FontSize="15" FontWeight="SemiBold" />
 
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ToggleButton Content="跟随系统代理" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsProxyMode(ViewModel.FetchProxyMode, models:FetchProxyMode.System), Mode=OneWay}" Click="ProxySystem_Click" />
-                        <ToggleButton Content="直连（不使用代理）" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsProxyMode(ViewModel.FetchProxyMode, models:FetchProxyMode.Direct), Mode=OneWay}" Click="ProxyDirect_Click" />
-                        <ToggleButton Content="自定义代理" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsProxyMode(ViewModel.FetchProxyMode, models:FetchProxyMode.Custom), Mode=OneWay}" Click="ProxyCustom_Click" />
-                    </StackPanel>
+                    <Border Style="{StaticResource SwiftSegmentedBorderStyle}" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <ToggleButton Content="跟随系统代理" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsProxyMode(ViewModel.FetchProxyMode, models:FetchProxyMode.System), Mode=OneWay}" Click="ProxySystem_Click" />
+                            <ToggleButton Content="直连（不使用代理）" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsProxyMode(ViewModel.FetchProxyMode, models:FetchProxyMode.Direct), Mode=OneWay}" Click="ProxyDirect_Click" />
+                            <ToggleButton Content="自定义代理" Style="{StaticResource SwiftSegmentButtonStyle}" IsChecked="{x:Bind h:UiFormat.IsProxyMode(ViewModel.FetchProxyMode, models:FetchProxyMode.Custom), Mode=OneWay}" Click="ProxyCustom_Click" />
+                        </StackPanel>
+                    </Border>
 
                     <Grid
                         ColumnDefinitions="*,Auto"
@@ -125,6 +131,7 @@
                             Grid.Column="0"
                             PlaceholderText="http://127.0.0.1:7890 或 socks5://127.0.0.1:7890"
                             FontFamily="{StaticResource SwiftMonoFontFamily}"
+                            PreviewKeyDown="FetchProxyUrlBox_PreviewKeyDown"
                             Text="{x:Bind ViewModel.FetchProxyUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button
                             Grid.Column="1"
@@ -167,6 +174,7 @@
                             Header="固定监听端口（留空自动分配）"
                             FontFamily="{StaticResource SwiftMonoFontFamily}"
                             PlaceholderText="例如：7899"
+                            PreviewKeyDown="FixedPortBox_PreviewKeyDown"
                             Text="{x:Bind ViewModel.FixedPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button
                             Grid.Column="1"
@@ -236,7 +244,15 @@
                     <!-- Per-Config Subscription URLs & Token Rotation -->
                     <StackPanel Spacing="6">
                         <TextBlock Text="各配置订阅地址管理" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.SavedConfigs, Mode=OneWay}">
+                        <TextBlock
+                            Text="暂无已保存配置，在「生成」页保存或「配置」页导入 YAML 后即可在此管理订阅地址与轮换 Token。"
+                            FontSize="12"
+                            Foreground="{ThemeResource SwiftTextMutedBrush}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.HasSavedConfigs), Mode=OneWay}" />
+                        <ItemsRepeater
+                            ItemsSource="{x:Bind ViewModel.SavedConfigs, Mode=OneWay}"
+                            Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasSavedConfigs), Mode=OneWay}">
                             <ItemsRepeater.Layout>
                                 <StackLayout Spacing="6" />
                             </ItemsRepeater.Layout>
@@ -274,7 +290,7 @@
 
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="SwiftSub v2.0.1（WinUI 3 + Rust UniFFI 核心引擎）" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind ViewModel.VersionBannerText, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" />
                             <TextBlock Text="{x:Bind ViewModel.UpdateRepo, Mode=OneWay}" FontFamily="{StaticResource SwiftMonoFontFamily}" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
                         </StackPanel>
 

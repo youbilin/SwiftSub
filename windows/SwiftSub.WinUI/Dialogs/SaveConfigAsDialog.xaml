@@ -19,6 +19,7 @@
             x:Name="ErrorBar"
             Severity="Error"
             IsClosable="False"
-            IsOpen="False" />
+            IsOpen="False"
+            Visibility="Collapsed" />
     </StackPanel>
 </ContentDialog>

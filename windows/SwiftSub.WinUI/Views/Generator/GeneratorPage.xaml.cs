@@ -33,7 +33,14 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
 
         InitializeComponent();
         SidebarColumn.Width = new GridLength(ViewModel.SidebarWidth);
-        Loaded += (_, _) => ViewModel.RefreshAll();
+        Loaded += (_, _) =>
+        {
+            // ViewModel stays live via EngineEventDispatched; avoid redundant full FFI refresh on every cached tab switch.
+            if (ViewModel.PolicyGroups.Count == 0)
+            {
+                ViewModel.RefreshAll();
+            }
+        };
     }
 
     // -------------------------------------------------------------------------
@@ -88,14 +95,12 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        var dialog = ThemeHelper.PrepareDialog(new GenerationPreviewDialog(preview, _clipboard), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new GenerationPreviewDialog(preview, _clipboard), this);
     }
 
     private async void SaveAsNewButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = ThemeHelper.PrepareDialog(new SaveConfigAsDialog(ViewModel, ViewModel.ConfigName), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new SaveConfigAsDialog(ViewModel, ViewModel.ConfigName), this);
     }
 
     private async void ShowLanQrButton_Click(object sender, RoutedEventArgs e)
@@ -109,7 +114,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         try
         {
             var qr = ViewModel.EncodeQrSvg(url);
-            var dialog = ThemeHelper.PrepareDialog(
+            await ThemeHelper.ShowDialogAsync(
                 new QrCodeDialog(
                     title: "局域网订阅二维码",
                     content: url,
@@ -119,7 +124,6 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
                     _clipboard,
                     _fileDialog),
                 this);
-            await dialog.ShowAsync();
         }
         catch (SwiftSubEngineException ex)
         {
@@ -138,20 +142,17 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
 
     private async void NodeSidebar_AddSourceRequested(object? sender, EventArgs e)
     {
-        var dialog = ThemeHelper.PrepareDialog(new AddSourceDialog(ViewModel, _clipboard, _fileDialog), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new AddSourceDialog(ViewModel, _clipboard, _fileDialog), this);
     }
 
     private async void NodeSidebar_SubscriptionsLogsRequested(object? sender, EventArgs e)
     {
-        var dialog = ThemeHelper.PrepareDialog(new SubscriptionLogsDialog(ViewModel), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new SubscriptionLogsDialog(ViewModel), this);
     }
 
     private async void NodeSidebar_BatchRenameRequested(object? sender, EventArgs e)
     {
-        var dialog = ThemeHelper.PrepareDialog(new BatchRenameDialog(ViewModel), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new BatchRenameDialog(ViewModel), this);
     }
 
     private async void NodeSidebar_EditNodeRequested(object? sender, string nodeKey)
@@ -170,8 +171,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         try
         {
             var detail = ViewModel.GetNodeEditDetail(nodeKey);
-            var dialog = ThemeHelper.PrepareDialog(new EditWorkspaceNodeDialog(ViewModel, detail), this);
-            await dialog.ShowAsync();
+            await ThemeHelper.ShowDialogAsync(new EditWorkspaceNodeDialog(ViewModel, detail), this);
         }
         catch (SwiftSubEngineException ex)
         {
@@ -186,7 +186,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             var link = ViewModel.ExportNodeShareLink(nodeKey);
             var qr = ViewModel.EncodeQrSvg(link);
             var item = ViewModel.Nodes.FirstOrDefault(n => n.Key == nodeKey);
-            var dialog = ThemeHelper.PrepareDialog(
+            await ThemeHelper.ShowDialogAsync(
                 new QrCodeDialog(
                     title: $"节点分享 · {item?.Name ?? nodeKey}",
                     content: link,
@@ -196,7 +196,6 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
                     _clipboard,
                     _fileDialog),
                 this);
-            await dialog.ShowAsync();
         }
         catch (SwiftSubEngineException ex)
         {
@@ -208,13 +207,23 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
     // Resizable Sidebar Splitter
     // -------------------------------------------------------------------------
 
+    private void WorkbenchGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width <= 0)
+        {
+            return;
+        }
+
+        var maxWidth = Math.Clamp(e.NewSize.Width * 0.42, 280, 440);
+        if (SidebarColumn.Width.IsAbsolute && SidebarColumn.Width.Value > maxWidth)
+        {
+            SidebarColumn.Width = new GridLength(Math.Max(GeneratorViewModel.MinSidebarWidth, maxWidth));
+        }
+    }
+
     private void SplitterThumb_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
-        if (ThemeHelper.GetBrush(this, "SwiftBrandAccentBrush") is { } accent)
-        {
-            SplitterBar.Background = accent;
-        }
-        SplitterBar.Height = 68;
+        SplitterAccentBar.Opacity = 1;
     }
 
     private void SplitterThumb_PointerExited(object sender, PointerRoutedEventArgs e)
@@ -224,8 +233,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        SplitterBar.ClearValue(Border.BackgroundProperty);
-        SplitterBar.Height = 44;
+        SplitterAccentBar.Opacity = 0;
     }
 
     private void SplitterThumb_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -233,6 +241,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         _isDraggingSplitter = true;
         _dragStartX = e.GetCurrentPoint(WorkbenchGrid).Position.X;
         _dragStartWidth = SidebarColumn.ActualWidth;
+        SplitterAccentBar.Opacity = 1;
         SplitterThumb.CapturePointer(e.Pointer);
         e.Handled = true;
     }
@@ -260,8 +269,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
 
         _isDraggingSplitter = false;
         SplitterThumb.ReleasePointerCapture(e.Pointer);
-        SplitterBar.ClearValue(Border.BackgroundProperty);
-        SplitterBar.Height = 44;
+        SplitterAccentBar.Opacity = 0;
         ViewModel.PersistSidebarWidth(SidebarColumn.ActualWidth, WorkbenchGrid.ActualWidth);
         e.Handled = true;
     }
@@ -271,8 +279,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         if (_isDraggingSplitter)
         {
             _isDraggingSplitter = false;
-            SplitterBar.ClearValue(Border.BackgroundProperty);
-            SplitterBar.Height = 44;
+            SplitterAccentBar.Opacity = 0;
             ViewModel.PersistSidebarWidth(SidebarColumn.ActualWidth, WorkbenchGrid.ActualWidth);
         }
     }
@@ -280,6 +287,16 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
     // -------------------------------------------------------------------------
     // Right Routing Area Handlers
     // -------------------------------------------------------------------------
+
+    private void ToggleAddGroupPanel_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.ToggleAddGroupPanel();
+        if (ViewModel.IsAddGroupPanelOpen)
+        {
+            UpdateLayout();
+            NewGroupNameBox.Focus(FocusState.Programmatic);
+        }
+    }
 
     private void GroupsTab_Click(object sender, RoutedEventArgs e)
     {
@@ -299,6 +316,11 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         {
             e.Handled = true;
             ViewModel.CreatePolicyGroup();
+        }
+        else if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            ViewModel.IsAddGroupPanelOpen = false;
         }
     }
 
@@ -330,8 +352,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
     private async void OpenNewFilterGroup_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.IsAddGroupPanelOpen = false;
-        var dialog = ThemeHelper.PrepareDialog(new FilterGroupDialog(ViewModel), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new FilterGroupDialog(ViewModel), this);
     }
 
     private async void EditFilterGroup_Click(object sender, RoutedEventArgs e)
@@ -347,8 +368,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        var dialog = ThemeHelper.PrepareDialog(new FilterGroupDialog(ViewModel, existing), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new FilterGroupDialog(ViewModel, existing), this);
     }
 
     private void DeleteFilterGroup_Click(object sender, RoutedEventArgs e)
@@ -373,16 +393,23 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
         card.OpenRuleContentRequested += Card_OpenRuleContentRequested;
     }
 
+    private void PolicyGroupCard_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is PolicyGroupAccordionCard card)
+        {
+            card.OpenRulePickerRequested -= Card_OpenRulePickerRequested;
+            card.OpenRuleContentRequested -= Card_OpenRuleContentRequested;
+        }
+    }
+
     private async void Card_OpenRulePickerRequested(object? sender, PolicyGroupCardViewModel card)
     {
-        var dialog = ThemeHelper.PrepareDialog(new WorkspaceRulePickerDialog(ViewModel, card.Name), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new WorkspaceRulePickerDialog(ViewModel, card.Name), this);
     }
 
     private async void Card_OpenRuleContentRequested(object? sender, RuleSetItem ruleSet)
     {
-        var dialog = ThemeHelper.PrepareDialog(new RuleContentDialog(ViewModel, ruleSet), this);
-        await dialog.ShowAsync();
+        await ThemeHelper.ShowDialogAsync(new RuleContentDialog(ViewModel, ruleSet), this);
     }
 
     private void PolicyGroupsListView_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
@@ -424,18 +451,10 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             }
         }
 
-        if (newIndex < 0 || newIndex == oldIndex || ViewModel.PolicyGroups.Count < 2)
+        var target = ThemeHelper.ResolveReorderTarget(ViewModel.PolicyGroups, oldIndex, newIndex);
+        if (!string.IsNullOrWhiteSpace(target?.Id))
         {
-            return;
-        }
-
-        string? toId = newIndex < oldIndex
-            ? (newIndex + 1 < ViewModel.PolicyGroups.Count ? ViewModel.PolicyGroups[newIndex + 1].Id : null)
-            : (newIndex - 1 >= 0 ? ViewModel.PolicyGroups[newIndex - 1].Id : null);
-
-        if (!string.IsNullOrWhiteSpace(toId))
-        {
-            ViewModel.ReorderPolicyGroup(fromId, toId);
+            ViewModel.ReorderPolicyGroup(fromId, target.Id);
         }
     }
 }
