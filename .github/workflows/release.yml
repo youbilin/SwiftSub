@@ -58,7 +58,7 @@ jobs:
           $rawTag = if ($env:GITHUB_REF_NAME -and $env:GITHUB_REF_NAME.StartsWith('v')) {
             $env:GITHUB_REF_NAME
           } else {
-            "v2.0.3"
+            "v2.0.4"
           }
           $ver = $rawTag.TrimStart('v')
 
