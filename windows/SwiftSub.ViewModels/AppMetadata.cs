@@ -23,6 +23,6 @@ public static class AppMetadata
         }
 
         var version = assembly.GetName().Version;
-        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "2.0.4";
+        return version is not null ? $"{version.Major}.{version.Minor}.{version.Build}" : "2.0.5";
     }
 }
