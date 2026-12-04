@@ -846,6 +846,8 @@ pub fn resolve_policy_group_members(
     let mut group_refs: Vec<&str> = Vec::new();
     let mut node_refs: Vec<(usize, &str)> = Vec::new();
     let mut policy_refs: Vec<&str> = Vec::new();
+    let mut needs_node_sort = false;
+    let mut prev_rank = 0usize;
 
     for member in &spec.members {
         let member = member.as_str();
@@ -859,6 +861,10 @@ pub fn resolve_policy_group_members(
             continue;
         }
         if let Some(&rank) = node_ranks.get(member) {
+            if !node_refs.is_empty() && rank < prev_rank {
+                needs_node_sort = true;
+            }
+            prev_rank = rank;
             node_refs.push((rank, member));
         } else if is_system_policy(member) {
             policy_refs.push(member);
@@ -870,12 +876,18 @@ pub fn resolve_policy_group_members(
         for (rank, name) in ordered_nodes.iter().enumerate() {
             let name = name.as_str();
             if !excluded.contains(name) && seen.insert(name) {
+                if !node_refs.is_empty() && rank < prev_rank {
+                    needs_node_sort = true;
+                }
+                prev_rank = rank;
                 node_refs.push((rank, name));
             }
         }
     }
 
-    node_refs.sort_by_key(|(rank, _)| *rank);
+    if needs_node_sort {
+        node_refs.sort_by_key(|(rank, _)| *rank);
+    }
 
     let builtin_kind = spec
         .builtin_name()
@@ -923,47 +935,76 @@ fn build_groups(
         .map(|(index, name)| (name.as_str(), index))
         .collect();
 
-    let build_builtin = |module: &Module| {
-        let kind = match module.kind {
-            ModuleKind::Auto => GroupKind::UrlTest,
-            _ => GroupKind::Select,
-        };
+    let resolved_for = |kind: ModuleKind, include_all_nodes: bool| {
         let spec = PolicyGroupSpec {
-            id: format!("builtin:{}", module.name),
-            name: module.name.to_string(),
-            kind,
-            members: default_builtin_policy_group_members(module.kind, select_name, auto_name),
-            include_all_nodes: catalog::default_includes_all_nodes(module),
-            builtin: true,
+            id: format!(
+                "builtin:{}",
+                match kind {
+                    ModuleKind::DirectFirst => "国内直连",
+                    ModuleKind::RejectFirst => "广告拦截",
+                    _ => "",
+                }
+            ),
+            name: String::new(),
+            kind: if kind == ModuleKind::Auto {
+                GroupKind::UrlTest
+            } else {
+                GroupKind::Select
+            },
+            members: default_builtin_policy_group_members(kind, select_name, auto_name),
+            include_all_nodes,
+            builtin: matches!(kind, ModuleKind::DirectFirst | ModuleKind::RejectFirst),
             ..Default::default()
         };
-        let members = resolve_policy_group_members(&spec, ordered_nodes, &node_ranks);
-        let group = ProxyGroup::new(module.name, kind, members);
-        if kind != GroupKind::Select {
-            group.with_health_check(&options.test_url, options.test_interval)
-        } else {
-            group
-        }
+        resolve_policy_group_members(&spec, ordered_nodes, &node_ranks)
     };
 
     let mut groups = Vec::new();
-    for id in ["select", "auto"] {
-        if let Some(module) = modules.iter().copied().find(|m| m.id == id) {
-            groups.push(build_builtin(module));
-        }
+    if active("select") {
+        groups.push(ProxyGroup::new(
+            SELECT_GROUP,
+            GroupKind::Select,
+            resolved_for(ModuleKind::Select, true),
+        ));
     }
+    if active("auto") {
+        groups.push(
+            ProxyGroup::new(AUTO_GROUP, GroupKind::UrlTest, ordered_nodes.to_vec())
+                .with_health_check(&options.test_url, options.test_interval),
+        );
+    }
+
+    let service_members = resolved_for(ModuleKind::Service, true);
+    let direct_first_members = resolved_for(ModuleKind::DirectFirst, false);
+    let reject_first_members = resolved_for(ModuleKind::RejectFirst, false);
 
     for module in modules {
-        if matches!(
-            module.kind,
-            ModuleKind::Service | ModuleKind::DirectFirst | ModuleKind::RejectFirst
-        ) {
-            groups.push(build_builtin(module));
+        match module.kind {
+            ModuleKind::Service => groups.push(ProxyGroup::new(
+                module.name,
+                GroupKind::Select,
+                service_members.clone(),
+            )),
+            ModuleKind::DirectFirst => groups.push(ProxyGroup::new(
+                module.name,
+                GroupKind::Select,
+                direct_first_members.clone(),
+            )),
+            ModuleKind::RejectFirst => groups.push(ProxyGroup::new(
+                module.name,
+                GroupKind::Select,
+                reject_first_members.clone(),
+            )),
+            _ => {}
         }
     }
 
-    if let Some(module) = modules.iter().copied().find(|m| m.id == "final") {
-        groups.push(build_builtin(module));
+    if active("final") {
+        groups.push(ProxyGroup::new(
+            FINAL_GROUP,
+            GroupKind::Select,
+            service_members,
+        ));
     }
 
     groups
