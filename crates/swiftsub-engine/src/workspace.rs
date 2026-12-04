@@ -39,8 +39,9 @@ use crate::saved_configs::{
 };
 use crate::settings::{GenerationDefaults, lock_store};
 use crate::template::{
-    ProfileConfig, TemplateSnapshot, contextual_rule, parse_custom_rule_lines, rename_chain_node,
-    retarget_rule_lines, retarget_snapshot, rule_set_binding_from_url, validate_profile_recipe,
+    ProfileConfig, TemplateSnapshot, parse_custom_rule_lines, parse_manual_rule_batch,
+    rename_chain_node, retarget_rule_lines, retarget_snapshot, rule_set_binding_from_url,
+    validate_profile_recipe,
 };
 
 /// Single-step undo record for major workspace routing actions (e.g., applying a template).
@@ -1163,16 +1164,19 @@ impl WorkspaceSession {
     }
 
     fn ensure_policy_group_spec(&mut self, group_id_or_name: &str) -> Result<usize, String> {
-        if let Some(idx) = self
-            .policy_groups
-            .iter()
-            .position(|g| g.id == group_id_or_name || g.name == group_id_or_name)
-        {
+        let lookup = group_id_or_name
+            .strip_prefix("builtin:")
+            .unwrap_or(group_id_or_name);
+        if let Some(idx) = self.policy_groups.iter().position(|g| {
+            g.id == group_id_or_name
+                || g.name == group_id_or_name
+                || g.builtin_name() == Some(lookup)
+        }) {
             return Ok(idx);
         }
         if let Some(module) = catalog::MODULES
             .iter()
-            .find(|m| m.id == group_id_or_name || m.name == group_id_or_name)
+            .find(|m| m.id == lookup || m.name == lookup)
         {
             let kind = match module.kind {
                 catalog::ModuleKind::Auto => GroupKind::UrlTest,
@@ -1679,21 +1683,10 @@ impl WorkspaceSession {
         target_hint: Option<&str>,
         raw_line: &str,
     ) -> Result<(), String> {
-        let trimmed = raw_line.trim();
-        if trimmed.is_empty() {
-            return Err("请输入规则内容".into());
-        }
-        let line = if Rule::parse(trimmed).is_ok() {
-            trimmed.to_string()
-        } else if let Some(target) = target_hint {
-            contextual_rule(trimmed, target)
-        } else {
-            trimmed.to_string()
-        };
-        let rule = Rule::parse(&line).map_err(|e| format!("规则格式无效：{e}"))?;
         let targets = self.active_rule_targets();
-        if !targets.iter().any(|t| t == &rule.target) {
-            return Err(format!("规则目标「{}」不存在或未启用", rule.target));
+        let parsed_rules = parse_manual_rule_batch(raw_line, target_hint, &targets)?;
+        if edit_index.is_some() && parsed_rules.len() != 1 {
+            return Err("编辑单条规则时请只保留一行规则".into());
         }
         let mut lines: Vec<String> = self
             .raw_custom_rules
@@ -1704,12 +1697,16 @@ impl WorkspaceSession {
             .collect();
         if let Some(idx) = edit_index {
             let slot = lines.get_mut(idx).ok_or("找不到指定手写规则")?;
-            *slot = rule.to_line();
+            *slot = parsed_rules[0].to_line();
         } else {
-            lines.push(rule.to_line());
+            for rule in parsed_rules {
+                lines.push(rule.to_line());
+            }
         }
-        self.raw_custom_rules = lines.join("\n");
-        self.options.custom_rules = parse_custom_rule_lines(&self.raw_custom_rules)?;
+        let next_raw = lines.join("\n");
+        let next_parsed = parse_custom_rule_lines(&next_raw)?;
+        self.raw_custom_rules = next_raw;
+        self.options.custom_rules = next_parsed;
         self.rule_repair_needed = false;
         self.regenerate(store)
     }

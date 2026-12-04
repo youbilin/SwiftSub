@@ -300,6 +300,7 @@ impl SwiftSubEngine {
                 server_lan_private_only: true,
                 mihomo_binary_path: None,
                 update_repo: "youbilin/SwiftSub".into(),
+                update_mirror_url: String::new(),
                 backup_restore_pending: false,
             }
         })
@@ -353,8 +354,36 @@ impl SwiftSubEngine {
         guard_ffi(|| self.runtime.run_mihomo_check(yaml).map_err(map_engine_err))
     }
 
+    pub fn set_update_mirror(&self, mirror_url: String) -> Result<String, SwiftSubError> {
+        guard_ffi(|| {
+            self.runtime
+                .set_update_mirror(mirror_url)
+                .map_err(map_engine_err)
+        })
+    }
+
     pub fn check_for_updates(&self) -> Result<(), SwiftSubError> {
         guard_ffi(|| self.runtime.check_for_updates().map_err(map_engine_err))
+    }
+
+    pub fn download_app_update(
+        &self,
+        download_url: String,
+        asset_name: String,
+        sha256_url: Option<String>,
+    ) -> Result<(), SwiftSubError> {
+        guard_ffi(|| {
+            self.runtime
+                .download_app_update(download_url, asset_name, sha256_url)
+                .map_err(map_engine_err)
+        })
+    }
+
+    pub fn cancel_app_update_download(&self) {
+        let _ = guard_ffi(|| {
+            self.runtime.cancel_app_update_download();
+            Ok(())
+        });
     }
 
     pub fn export_backup(
@@ -1319,7 +1348,9 @@ impl SwiftSubEngine {
         guard_ffi(|| {
             self.runtime
                 .mutate_workspace(EngDomain::GeneratorWorkspace, |ws, store| {
-                    ws.reorder_policy_group(store, &from_id, &to_id)
+                    let from_name = resolve_group_target_name(ws, &from_id);
+                    let to_name = resolve_group_target_name(ws, &to_id);
+                    ws.reorder_policy_group(store, &from_name, &to_name)
                 })
                 .map_err(map_engine_err)
         })
@@ -1628,10 +1659,13 @@ impl SwiftSubEngine {
         guard_ffi(|| {
             self.runtime
                 .mutate_workspace(EngDomain::GeneratorWorkspace, |ws, store| {
+                    let resolved_hint = target_hint
+                        .as_deref()
+                        .map(|hint| resolve_group_target_name(ws, hint));
                     ws.upsert_manual_rule(
                         store,
                         edit_index.map(|i| i as usize),
-                        target_hint.as_deref(),
+                        resolved_hint.as_deref(),
                         &line,
                     )
                 })
@@ -2731,15 +2765,26 @@ fn resolve_group_target_name(
     if let Some(group) = ws
         .policy_groups
         .iter()
-        .find(|g| g.id == trimmed || g.name == trimmed)
+        .find(|g| !g.removed && (g.id == trimmed || g.name == trimmed))
+        .or_else(|| {
+            ws.policy_groups
+                .iter()
+                .find(|g| g.id == trimmed || g.name == trimmed)
+        })
     {
         return group.name.clone();
     }
+    if let Some(rest) = trimmed.strip_prefix("filter:") {
+        return rest.to_string();
+    }
     if let Some(rest) = trimmed.strip_prefix("builtin:") {
+        return ws.resolved_group_name(rest).to_string();
+    }
+    if let Some(rest) = trimmed.strip_prefix("system:") {
         return rest.to_string();
     }
     if let Some(module) = catalog::module(trimmed) {
-        return module.name.to_string();
+        return ws.resolved_group_name(module.name).to_string();
     }
     trimmed.to_string()
 }
@@ -2917,5 +2962,181 @@ mod tests {
         engine.prepare_close().unwrap();
         engine.shutdown();
         assert!(!events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reorder_policy_group_by_id_persists_through_save_and_restart() {
+        let temp = tempfile::tempdir().unwrap();
+        let data_dir = temp.path().display().to_string();
+        let expected_order: Vec<String>;
+
+        {
+            let events = Arc::new(StdMutex::new(Vec::new()));
+            let engine = SwiftSubEngine::start(
+                EngineBootOptionsDto {
+                    data_dir: data_dir.clone(),
+                    exe_path: "swiftsub.exe".into(),
+                    demo_mode: false,
+                    app_version: "2.0.3".into(),
+                },
+                Box::new(TestListener(events)),
+            )
+            .unwrap();
+
+            engine
+                .add_subscription_or_nodes(AddSourceInputDto {
+                    raw_text: "trojan://pass@hk.example.org:443#HK-01".into(),
+                    custom_name: None,
+                })
+                .unwrap();
+
+            let custom_id = engine
+                .create_policy_group("办公专线".into(), GroupKindDto::Select)
+                .unwrap();
+            let before = engine.get_generator_snapshot();
+            let builtin_a = before
+                .groups
+                .iter()
+                .find(|g| g.id.starts_with("builtin:"))
+                .unwrap()
+                .clone();
+            let builtin_b = before
+                .groups
+                .iter()
+                .filter(|g| g.id.starts_with("builtin:"))
+                .nth(2)
+                .unwrap()
+                .clone();
+
+            // Reorder two builtin groups using their UI card IDs ("builtin:...")
+            engine
+                .reorder_policy_group(builtin_b.id.clone(), builtin_a.id.clone())
+                .unwrap();
+            let after_builtin = engine.get_generator_snapshot();
+            let pos_b = after_builtin
+                .groups
+                .iter()
+                .position(|g| g.id == builtin_b.id)
+                .unwrap();
+            let pos_a = after_builtin
+                .groups
+                .iter()
+                .position(|g| g.id == builtin_a.id)
+                .unwrap();
+            assert!(pos_b < pos_a);
+
+            // Reorder custom group ("custom-...") after builtin_b
+            engine
+                .reorder_policy_group(custom_id.clone(), builtin_b.id.clone())
+                .unwrap();
+            let after_custom = engine.get_generator_snapshot();
+            assert_eq!(after_custom.groups[0].id, builtin_b.id);
+            assert_eq!(after_custom.groups[1].id, custom_id);
+            expected_order = after_custom
+                .groups
+                .iter()
+                .filter(|g| !g.is_system_target)
+                .map(|g| g.name.clone())
+                .collect();
+
+            // Save generated config and confirm order does NOT revert
+            engine
+                .save_generated_config(false, Some("排序验证".into()))
+                .unwrap();
+            let after_save = engine.get_generator_snapshot();
+            let after_save_names: Vec<String> = after_save
+                .groups
+                .iter()
+                .filter(|g| !g.is_system_target)
+                .map(|g| g.name.clone())
+                .collect();
+            assert_eq!(after_save_names, expected_order);
+
+            // Confirm generated YAML preserves exact proxy-groups order
+            let preview = engine.get_generation_preview().unwrap();
+            let yaml_doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&preview.yaml).unwrap();
+            let yaml_groups: Vec<String> = yaml_doc["proxy-groups"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .map(|g| g["name"].as_str().unwrap().to_string())
+                .collect();
+            assert_eq!(yaml_groups[0], builtin_b.name);
+            assert_eq!(yaml_groups[1], "办公专线");
+
+            engine.prepare_close().unwrap();
+            engine.shutdown();
+        }
+
+        // Restart engine from disk and confirm order persisted in SQLite
+        {
+            let events = Arc::new(StdMutex::new(Vec::new()));
+            let engine = SwiftSubEngine::start(
+                EngineBootOptionsDto {
+                    data_dir,
+                    exe_path: "swiftsub.exe".into(),
+                    demo_mode: false,
+                    app_version: "2.0.3".into(),
+                },
+                Box::new(TestListener(events)),
+            )
+            .unwrap();
+            let reopened = engine.get_generator_snapshot();
+            let reopened_names: Vec<String> = reopened
+                .groups
+                .iter()
+                .filter(|g| !g.is_system_target)
+                .map(|g| g.name.clone())
+                .collect();
+            assert_eq!(reopened_names, expected_order);
+            engine.shutdown();
+        }
+    }
+
+    #[test]
+    fn upsert_manual_rule_accepts_multiline_batch_atomically() {
+        let temp = tempfile::tempdir().unwrap();
+        let events = Arc::new(StdMutex::new(Vec::new()));
+        let engine = SwiftSubEngine::start(
+            EngineBootOptionsDto {
+                data_dir: temp.path().display().to_string(),
+                exe_path: "swiftsub.exe".into(),
+                demo_mode: false,
+                app_version: "2.0.3".into(),
+            },
+            Box::new(TestListener(events)),
+        )
+        .unwrap();
+
+        let gid = engine
+            .create_policy_group("自定义测试".into(), GroupKindDto::Select)
+            .unwrap();
+
+        // Batch add with ID target hint + mixed omitted/explicit targets + no-resolve
+        engine
+            .upsert_manual_rule(
+                None,
+                Some(gid.clone()),
+                "DOMAIN-SUFFIX,openai.com\n- 'IP-CIDR,1.1.1.1/32,no-resolve'\nDOMAIN,claude.ai,DIRECT"
+                    .into(),
+            )
+            .unwrap();
+
+        let detail = engine.get_policy_group_detail(gid.clone(), None).unwrap();
+        assert_eq!(detail.manual_rules.len(), 2);
+        assert!(detail.manual_rules[0].line == "DOMAIN-SUFFIX,openai.com,自定义测试");
+        assert!(detail.manual_rules[1].line == "IP-CIDR,1.1.1.1/32,自定义测试,no-resolve");
+
+        // Atomic failure: invalid second line leaves existing rules untouched
+        let err = engine.upsert_manual_rule(
+            None,
+            Some(gid.clone()),
+            "DOMAIN-SUFFIX,good.example\nINVALID-KIND,bad.example".into(),
+        );
+        assert!(err.is_err());
+        let detail_after_err = engine.get_policy_group_detail(gid, None).unwrap();
+        assert_eq!(detail_after_err.manual_rules.len(), 2);
+
+        engine.shutdown();
     }
 }

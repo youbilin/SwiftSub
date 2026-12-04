@@ -181,6 +181,7 @@ pub struct AppSettingsDto {
     pub server_lan_private_only: bool,
     pub mihomo_binary_path: Option<String>,
     pub update_repo: String,
+    pub update_mirror_url: String,
     pub backup_restore_pending: bool,
 }
 
@@ -208,8 +209,21 @@ pub struct ReleaseInfoDto {
     pub latest_version: String,
     pub has_update: bool,
     pub release_url: String,
+    pub download_url: Option<String>,
+    pub asset_name: Option<String>,
+    pub asset_size: Option<u64>,
+    pub sha256_url: Option<String>,
     pub published_at: Option<String>,
     pub notes: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum UpdateDownloadStageDto {
+    Downloading,
+    Verifying,
+    Ready,
+    Failed,
+    Cancelled,
 }
 
 #[derive(Clone, Debug, uniffi::Enum)]
@@ -247,6 +261,15 @@ pub enum EngineEvent {
     UpdateCheckFinished {
         result: Option<ReleaseInfoDto>,
         error: Option<String>,
+    },
+    UpdateDownloadProgress {
+        stage: UpdateDownloadStageDto,
+        downloaded_bytes: u64,
+        total_bytes: Option<u64>,
+        speed_bytes_per_sec: u64,
+        installer_path: Option<String>,
+        sha256_verified: bool,
+        message: String,
     },
     ClashImportVerified {
         config_id: String,

@@ -282,6 +282,7 @@
                             Padding="6,4"
                             ItemsSource="{x:Bind ViewModel.FilteredNodes, Mode=OneWay}"
                             SelectionMode="None"
+                            CanDragItems="True"
                             CanReorderItems="True"
                             AllowDrop="True"
                             DragItemsStarting="SavedNodesListView_DragItemsStarting"

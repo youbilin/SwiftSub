@@ -8,7 +8,7 @@ use swiftsub_core::model::GroupKind;
 use swiftsub_engine::dns::DnsFormState;
 use swiftsub_engine::runtime::{
     EngineEvent as EngEvent, EventSink, ServerStatusSnapshot, StateDomain as EngDomain,
-    ToastSeverity as EngSeverity,
+    ToastSeverity as EngSeverity, UpdateDownloadStage as EngUpdateStage,
 };
 use swiftsub_engine::saved_configs::SavedEditorSession;
 use swiftsub_engine::saved_document::{text as yaml_text, unsigned as yaml_unsigned};
@@ -187,16 +187,47 @@ fn convert_event(e: EngEvent) -> EngineEvent {
         EngEvent::MihomoCheckFinished { ok, summary } => {
             EngineEvent::MihomoCheckFinished { ok, summary }
         }
-        EngEvent::UpdateCheckFinished { result, error } => EngineEvent::UpdateCheckFinished {
+        EngEvent::UpdateCheckFinished {
+            current_version,
+            result,
+            error,
+        } => EngineEvent::UpdateCheckFinished {
             result: result.map(|r| ReleaseInfoDto {
-                current_version: env!("CARGO_PKG_VERSION").to_string(),
+                current_version,
                 latest_version: r.version,
                 has_update: r.has_update,
                 release_url: r.html_url,
+                download_url: r.download_url,
+                asset_name: r.asset_name,
+                asset_size: r.asset_size,
+                sha256_url: r.sha256_url,
                 published_at: r.published_at,
                 notes: r.notes,
             }),
             error,
+        },
+        EngEvent::UpdateDownloadProgress {
+            stage,
+            downloaded_bytes,
+            total_bytes,
+            speed_bytes_per_sec,
+            installer_path,
+            sha256_verified,
+            message,
+        } => EngineEvent::UpdateDownloadProgress {
+            stage: match stage {
+                EngUpdateStage::Downloading => UpdateDownloadStageDto::Downloading,
+                EngUpdateStage::Verifying => UpdateDownloadStageDto::Verifying,
+                EngUpdateStage::Ready => UpdateDownloadStageDto::Ready,
+                EngUpdateStage::Failed => UpdateDownloadStageDto::Failed,
+                EngUpdateStage::Cancelled => UpdateDownloadStageDto::Cancelled,
+            },
+            downloaded_bytes,
+            total_bytes,
+            speed_bytes_per_sec,
+            installer_path,
+            sha256_verified,
+            message,
         },
         EngEvent::ClashImportVerified {
             config_id,
@@ -327,6 +358,7 @@ pub fn convert_settings(s: &AppSettings) -> AppSettingsDto {
             .as_ref()
             .map(|p| p.display().to_string()),
         update_repo: s.update_repo.clone(),
+        update_mirror_url: s.update_mirror_url.clone(),
         backup_restore_pending: s.backup_restore_pending,
     }
 }

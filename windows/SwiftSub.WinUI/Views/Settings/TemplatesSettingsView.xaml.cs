@@ -178,8 +178,9 @@ public sealed partial class TemplatesSettingsView : UserControl
 
     private async void OpenTemplateRulePickerAsync(string groupName)
     {
-        var result = await ThemeHelper.ShowDialogAsync(new WorkspaceRulePickerDialog(ViewModel, groupName), this);
-        if (result == ContentDialogResult.Primary && ViewModel.IsEditorOpen)
+        var dialog = new WorkspaceRulePickerDialog(ViewModel, groupName);
+        var result = await ThemeHelper.ShowDialogAsync(dialog, this);
+        if ((result == ContentDialogResult.Primary || dialog.DidMutate) && ViewModel.IsEditorOpen)
         {
             RenderEditorUi();
         }

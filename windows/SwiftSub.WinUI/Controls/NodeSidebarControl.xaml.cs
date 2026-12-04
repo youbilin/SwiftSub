@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Input;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
 using SwiftSub.WinUI.Helpers;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace SwiftSub.WinUI.Controls;
@@ -206,6 +207,7 @@ public sealed partial class NodeSidebarControl : UserControl
             return;
         }
 
+        e.Data.RequestedOperation = DataPackageOperation.Move;
         _draggingKey = item.Key;
         _dragStartIndex = ViewModel.Nodes.IndexOf(item);
     }

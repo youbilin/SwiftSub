@@ -74,7 +74,13 @@ public interface IEngineClient : IDisposable
 
     void SetMihomoBinaryPath(string? path);
 
+    string SetUpdateMirror(string mirrorUrl);
+
     void CheckForUpdates();
+
+    void DownloadAppUpdate(string downloadUrl, string assetName, string? sha256Url);
+
+    void CancelAppUpdateDownload();
 
     void ExportBackup(string destPath, string? passphrase);
 

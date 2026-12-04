@@ -73,6 +73,15 @@ public enum OpenSavedConfigRoute
     SavedVisualEditor,
 }
 
+public enum UpdateDownloadStage
+{
+    Downloading,
+    Verifying,
+    Ready,
+    Failed,
+    Cancelled,
+}
+
 [SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "Discriminated union variants matching Rust/UniFFI enum.")]
 public abstract record EngineEvent
 {
@@ -86,6 +95,14 @@ public abstract record EngineEvent
     public sealed record BuiltinRulesUpdateFinished(bool Ok, long? UpdatedAt, string Message) : EngineEvent;
     public sealed record MihomoCheckFinished(bool Ok, string Summary) : EngineEvent;
     public sealed record UpdateCheckFinished(ReleaseInfo? Result, string? Error) : EngineEvent;
+    public sealed record UpdateDownloadProgress(
+        UpdateDownloadStage Stage,
+        ulong DownloadedBytes,
+        ulong? TotalBytes,
+        ulong SpeedBytesPerSec,
+        string? InstallerPath,
+        bool Sha256Verified,
+        string Message) : EngineEvent;
     public sealed record ClashImportVerified(string ConfigId, bool Pulled, string Message) : EngineEvent;
 }
 

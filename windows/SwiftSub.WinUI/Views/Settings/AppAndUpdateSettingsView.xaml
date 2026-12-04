@@ -285,25 +285,65 @@
                 BorderThickness="1"
                 CornerRadius="10"
                 Padding="16">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <TextBlock Text="版本与更新" FontSize="15" FontWeight="SemiBold" />
 
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <StackPanel Grid.Column="0" Spacing="2">
                             <TextBlock Text="{x:Bind ViewModel.VersionBannerText, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="{x:Bind ViewModel.UpdateRepo, Mode=OneWay}" FontFamily="{StaticResource SwiftMonoFontFamily}" FontSize="12" Foreground="{ThemeResource SwiftTextMutedBrush}" />
+                            <HyperlinkButton
+                                Padding="0"
+                                Content="{x:Bind ViewModel.UpdateRepo, Mode=OneWay}"
+                                FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                FontSize="12"
+                                ToolTipService.ToolTip="在浏览器中打开 GitHub Releases 页面"
+                                Click="OpenRepoReleases_Click" />
                         </StackPanel>
 
                         <Button
                             Grid.Column="1"
-                            IsEnabled="{x:Bind h:UiFormat.Not(ViewModel.IsCheckingUpdate), Mode=OneWay}"
+                            VerticalAlignment="Center"
+                            IsEnabled="{x:Bind h:UiFormat.Not(ViewModel.IsUpdateBusy), Mode=OneWay}"
                             Command="{x:Bind ViewModel.CheckForUpdatesCommand}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <ProgressRing Width="14" Height="14" IsActive="{x:Bind ViewModel.IsCheckingUpdate, Mode=OneWay}" Visibility="{x:Bind h:UiFormat.Visible(ViewModel.IsCheckingUpdate), Mode=OneWay}" />
+                                <FontIcon Glyph="&#xE72C;" FontSize="13" Visibility="{x:Bind h:UiFormat.Collapsed(ViewModel.IsCheckingUpdate), Mode=OneWay}" />
                                 <TextBlock Text="检查更新" />
                             </StackPanel>
                         </Button>
                     </Grid>
+
+                    <!-- Update Download Mirror Selector (auto-reuses Fetch Proxy + fallback) -->
+                    <StackPanel Spacing="8">
+                        <ComboBox
+                            x:Name="UpdateMirrorCombo"
+                            Header="更新通道与下载加速（支持软件内直连下载并校验 SHA-256，API 限流自动降级）"
+                            HorizontalAlignment="Stretch"
+                            SelectionChanged="UpdateMirrorCombo_SelectionChanged">
+                            <ComboBoxItem Content="GitHub 官方源（自动复用上方抓取代理）" Tag="official" />
+                            <ComboBoxItem Content="ghfast.top 镜像加速（国内直连推荐）" Tag="ghfast" />
+                            <ComboBoxItem Content="gh-proxy.com 镜像加速" Tag="ghproxy" />
+                            <ComboBoxItem Content="自定义镜像前缀" Tag="custom" />
+                        </ComboBox>
+
+                        <Grid
+                            ColumnDefinitions="*,Auto"
+                            ColumnSpacing="8"
+                            Visibility="{x:Bind h:UiFormat.Visible(ViewModel.ShowCustomUpdateMirror), Mode=OneWay}">
+                            <TextBox
+                                Grid.Column="0"
+                                PlaceholderText="例如：https://ghfast.top/ 或 https://mirror.example.com/{url}"
+                                FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                FontSize="12"
+                                PreviewKeyDown="UpdateMirrorBox_PreviewKeyDown"
+                                Text="{x:Bind ViewModel.UpdateMirrorUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button
+                                Grid.Column="1"
+                                Content="保存镜像"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Command="{x:Bind ViewModel.SaveUpdateMirrorCommand}" />
+                        </Grid>
+                    </StackPanel>
 
                     <TextBlock
                         Text="{x:Bind ViewModel.UpdateStatusMessage, Mode=OneWay}"
@@ -312,11 +352,105 @@
                         Foreground="{ThemeResource SwiftTextMutedBrush}"
                         TextWrapping="Wrap" />
 
-                    <Button
-                        Content="前往 GitHub 下载新版本"
-                        Style="{StaticResource AccentButtonStyle}"
+                    <!-- In-App Update Card (shown when a newer version is available) -->
+                    <Border
                         Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasReleaseUpdate), Mode=OneWay}"
-                        Click="OpenReleaseUrl_Click" />
+                        Background="{ThemeResource SwiftSurfaceInsetBrush}"
+                        BorderBrush="{ThemeResource SwiftBorderItemBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14,12">
+                        <StackPanel Spacing="10">
+                            <StackPanel Spacing="2">
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.LatestReleaseTitle, Mode=OneWay}"
+                                    FontSize="14"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource SwiftBrandAccentBrush}" />
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.ReleaseAssetSummary, Mode=OneWay}"
+                                    FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource SwiftTextMutedBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Border
+                                Visibility="{x:Bind h:UiFormat.Visible(ViewModel.HasReleaseNotes), Mode=OneWay}"
+                                Background="{ThemeResource SwiftSurfaceCardBrush}"
+                                BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,8">
+                                <ScrollViewer MaxHeight="130">
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.LatestReleaseNotes, Mode=OneWay}"
+                                        FontSize="12"
+                                        TextWrapping="Wrap"
+                                        IsTextSelectionEnabled="True" />
+                                </ScrollViewer>
+                            </Border>
+
+                            <!-- Live Download & SHA-256 Verification Progress -->
+                            <StackPanel
+                                Spacing="4"
+                                Visibility="{x:Bind h:UiFormat.VisibleIfNotEmpty(ViewModel.UpdateDownloadProgressText), Mode=OneWay}">
+                                <ProgressBar
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.IsUpdateTransferActive), Mode=OneWay}"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    Value="{x:Bind ViewModel.UpdateDownloadPercent, Mode=OneWay}"
+                                    IsIndeterminate="{x:Bind ViewModel.IsUpdateProgressIndeterminate, Mode=OneWay}" />
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.UpdateDownloadProgressText, Mode=OneWay}"
+                                    FontFamily="{StaticResource SwiftMonoFontFamily}"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource SwiftTextMutedBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <!-- Action Buttons -->
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.CanStartInAppDownload), Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.StartUpdateDownloadCommand}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE896;" FontSize="13" />
+                                        <TextBlock Text="立即下载并更新" />
+                                    </StackPanel>
+                                </Button>
+
+                                <Button
+                                    Content="取消下载"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.IsUpdateTransferActive), Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.CancelUpdateDownloadCommand}" />
+
+                                <Button
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.IsUpdateReady), Mode=OneWay}"
+                                    Click="InstallDownloadedUpdate_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE777;" FontSize="13" />
+                                        <TextBlock Text="立即安装并重启" />
+                                    </StackPanel>
+                                </Button>
+
+                                <Button
+                                    Content="打开安装包目录"
+                                    Visibility="{x:Bind h:UiFormat.Visible(ViewModel.IsUpdateReady), Mode=OneWay}"
+                                    Click="OpenUpdatesDir_Click" />
+
+                                <Button
+                                    Content="复制下载链接"
+                                    Command="{x:Bind ViewModel.CopyDownloadUrlCommand}" />
+
+                                <Button
+                                    Content="在浏览器打开"
+                                    Click="OpenReleaseUrl_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
         </StackPanel>

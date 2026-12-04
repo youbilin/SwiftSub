@@ -17,7 +17,11 @@ use swiftsub_core::catalog::Preset;
 use swiftsub_core::model::{GroupKind, Node, Proxy};
 use swiftsub_core::normalize::build_nodes;
 use swiftsub_core::parser::{looks_like_clash_yaml, parse_content};
-use swiftsub_fetch::{CacheValidators, FetchOutcome, ReleaseInfo, check_github_release};
+use swiftsub_fetch::{
+    CacheValidators, FetchOutcome, ReleaseInfo, apply_github_mirror,
+    check_github_release_with_mirror, download_file_streaming, fetch_text_bounded,
+    parse_sha256sums,
+};
 use swiftsub_server::{
     LanInterface, LocalServer, ProfileSnapshot, ServerConfig, list_lan_interfaces,
 };
@@ -44,7 +48,7 @@ use crate::saved_configs::{
 };
 use crate::settings::{
     AppSettings, AppThemeMode, ConfigSummary, FetchProxyMode, GenerationDefaults, lock_store,
-    validate_proxy_url,
+    validate_proxy_url, validate_update_mirror_url,
 };
 use crate::template::{
     ProfileConfig, TemplateSnapshot, default_subscription_name,
@@ -85,6 +89,15 @@ pub struct RuleContentLoadResult {
     pub error: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateDownloadStage {
+    Downloading,
+    Verifying,
+    Ready,
+    Failed,
+    Cancelled,
+}
+
 #[derive(Clone, Debug)]
 pub enum EngineEvent {
     StateChanged {
@@ -118,8 +131,18 @@ pub enum EngineEvent {
         summary: String,
     },
     UpdateCheckFinished {
+        current_version: String,
         result: Option<ReleaseInfo>,
         error: Option<String>,
+    },
+    UpdateDownloadProgress {
+        stage: UpdateDownloadStage,
+        downloaded_bytes: u64,
+        total_bytes: Option<u64>,
+        speed_bytes_per_sec: u64,
+        installer_path: Option<String>,
+        sha256_verified: bool,
+        message: String,
     },
     ClashImportVerified {
         config_id: String,
@@ -202,6 +225,7 @@ pub struct EngineState {
     pub lan_refreshing: bool,
     pub mihomo_checking: bool,
     pub rule_updates_busy: bool,
+    pub update_downloading: bool,
     pub rule_content_request_seq: u64,
     pub exe_path: PathBuf,
     pub app_version: String,
@@ -221,6 +245,7 @@ pub struct EngineRuntime {
     revision: Arc<AtomicU64>,
     shutdown_flag: Arc<AtomicBool>,
     reload_pending: Arc<AtomicBool>,
+    update_cancel: Arc<AtomicBool>,
     threads: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -286,6 +311,7 @@ impl EngineRuntime {
             lan_refreshing: false,
             mihomo_checking: false,
             rule_updates_busy: false,
+            update_downloading: false,
             rule_content_request_seq: 0,
             exe_path: options.exe_path,
             app_version: options.app_version,
@@ -310,6 +336,7 @@ impl EngineRuntime {
             revision: Arc::new(AtomicU64::new(1)),
             shutdown_flag: Arc::new(AtomicBool::new(false)),
             reload_pending: Arc::new(AtomicBool::new(false)),
+            update_cancel: Arc::new(AtomicBool::new(false)),
             threads: Mutex::new(Vec::new()),
         });
 
@@ -930,6 +957,7 @@ impl EngineRuntime {
         if self.shutdown_flag.swap(true, Ordering::SeqCst) {
             return;
         }
+        self.update_cancel.store(true, Ordering::SeqCst);
         {
             let (lock, cvar) = &*self.scheduler_stop;
             *lock.lock().unwrap_or_else(|p| p.into_inner()) = true;
@@ -1117,31 +1145,346 @@ impl EngineRuntime {
         Ok(())
     }
 
+    pub fn set_update_mirror(&self, mirror_url: String) -> Result<String, String> {
+        let validated = validate_update_mirror_url(&mirror_url)?;
+        lock_store(&self.store)
+            .set_setting("update_mirror_url", &validated)
+            .map_err(|e| e.to_string())?;
+        self.state
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .settings
+            .update_mirror_url = validated.clone();
+        self.emit_domain_changed(StateDomain::Settings);
+        Ok(validated)
+    }
+
     pub fn check_for_updates(self: &Arc<Self>) -> Result<(), String> {
-        let (repo, version, fetch_opts) = {
+        let (repo, version, mirror_url, fetch_opts) = {
             let state = self.state.read().unwrap_or_else(|p| p.into_inner());
             (
                 state.settings.update_repo.clone(),
                 state.app_version.clone(),
+                state.settings.update_mirror_url.clone(),
                 state.settings.fetch_options(),
             )
         };
         let rt = Arc::clone(self);
         std::thread::Builder::new()
             .name("swiftsub-update-check".into())
-            .spawn(
-                move || match check_github_release(&repo, &version, &fetch_opts) {
+            .spawn(move || {
+                let mirror = (!mirror_url.trim().is_empty()).then_some(mirror_url.as_str());
+                match check_github_release_with_mirror(&repo, &version, mirror, &fetch_opts) {
                     Ok(info) => rt.emit(EngineEvent::UpdateCheckFinished {
+                        current_version: version,
                         result: Some(info),
                         error: None,
                     }),
                     Err(err) => rt.emit(EngineEvent::UpdateCheckFinished {
+                        current_version: version,
                         result: None,
-                        error: Some(err.to_string()),
+                        error: Some(err),
                     }),
-                },
-            )
+                }
+            })
             .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn cancel_app_update_download(&self) {
+        self.update_cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn download_app_update(
+        self: &Arc<Self>,
+        download_url: String,
+        asset_name: String,
+        sha256_url: Option<String>,
+    ) -> Result<(), String> {
+        const MAX_UPDATE_BYTES: u64 = 256 * 1024 * 1024;
+
+        let trimmed_url = download_url.trim().to_string();
+        let parsed_url = url::Url::parse(&trimmed_url).map_err(|_| "更新下载地址格式无效")?;
+        if !matches!(parsed_url.scheme(), "http" | "https") || parsed_url.host_str().is_none() {
+            return Err("更新下载地址必须是有效的 http/https URL".into());
+        }
+
+        let safe_name = sanitize_update_asset_name(&asset_name, &trimmed_url)?;
+
+        let (updates_dir, mirror_url, mut fetch_opts) = {
+            let mut state = self.state.write().unwrap_or_else(|p| p.into_inner());
+            if state.update_downloading {
+                return Err("更新安装包正在下载中，请稍候".into());
+            }
+            state.update_downloading = true;
+            let mut opts = state.settings.fetch_options();
+            opts.user_agent = format!("SwiftSub/{}", state.app_version);
+            (
+                state.settings.data_dir.join("updates"),
+                state.settings.update_mirror_url.clone(),
+                opts,
+            )
+        };
+        fetch_opts.timeout = Duration::from_secs(600);
+
+        if let Err(err) = std::fs::create_dir_all(&updates_dir) {
+            self.state
+                .write()
+                .unwrap_or_else(|p| p.into_inner())
+                .update_downloading = false;
+            return Err(format!("无法创建更新缓存目录：{err}"));
+        }
+
+        self.update_cancel.store(false, Ordering::SeqCst);
+        let rt = Arc::clone(self);
+        let spawn_res = std::thread::Builder::new()
+            .name("swiftsub-update-download".into())
+            .spawn(move || {
+                struct DownloadGuard(Arc<EngineRuntime>);
+                impl Drop for DownloadGuard {
+                    fn drop(&mut self) {
+                        self.0
+                            .state
+                            .write()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .update_downloading = false;
+                    }
+                }
+                let _guard = DownloadGuard(Arc::clone(&rt));
+
+                let final_path = updates_dir.join(&safe_name);
+                let part_path = updates_dir.join(format!("{safe_name}.part"));
+                let _ = std::fs::remove_file(&part_path);
+
+                let mut candidate_urls: Vec<(bool, String)> = Vec::new();
+                let mirror_opt = (!mirror_url.trim().is_empty()).then_some(mirror_url.as_str());
+                if let Some(m) = mirror_opt {
+                    candidate_urls.push((true, apply_github_mirror(&trimmed_url, Some(m))));
+                }
+                candidate_urls.push((false, trimmed_url.clone()));
+
+                let mut downloaded_size: Option<u64> = None;
+                let mut last_err = String::new();
+
+                for (idx, (is_mirror, url)) in candidate_urls.iter().enumerate() {
+                    if rt.update_cancel.load(Ordering::Relaxed) {
+                        let _ = std::fs::remove_file(&part_path);
+                        rt.emit(EngineEvent::UpdateDownloadProgress {
+                            stage: UpdateDownloadStage::Cancelled,
+                            downloaded_bytes: 0,
+                            total_bytes: None,
+                            speed_bytes_per_sec: 0,
+                            installer_path: None,
+                            sha256_verified: false,
+                            message: "已取消更新下载".into(),
+                        });
+                        return;
+                    }
+
+                    let source_label = if *is_mirror {
+                        "镜像源"
+                    } else if idx > 0 {
+                        "官方源（镜像回退）"
+                    } else {
+                        "官方源"
+                    };
+
+                    rt.emit(EngineEvent::UpdateDownloadProgress {
+                        stage: UpdateDownloadStage::Downloading,
+                        downloaded_bytes: 0,
+                        total_bytes: None,
+                        speed_bytes_per_sec: 0,
+                        installer_path: None,
+                        sha256_verified: false,
+                        message: format!("正在通过{source_label}连接下载…"),
+                    });
+
+                    let start_time = Instant::now();
+                    let mut last_emit = Instant::now()
+                        .checked_sub(Duration::from_millis(200))
+                        .unwrap_or_else(Instant::now);
+                    let rt_prog = Arc::clone(&rt);
+                    let res = download_file_streaming(
+                        url,
+                        &part_path,
+                        &fetch_opts,
+                        MAX_UPDATE_BYTES,
+                        &rt.update_cancel,
+                        |downloaded, total| {
+                            if last_emit.elapsed() >= Duration::from_millis(120)
+                                || total.is_some_and(|t| downloaded >= t)
+                            {
+                                last_emit = Instant::now();
+                                let elapsed = start_time.elapsed().as_secs_f64().max(0.05);
+                                let speed = (downloaded as f64 / elapsed) as u64;
+                                rt_prog.emit(EngineEvent::UpdateDownloadProgress {
+                                    stage: UpdateDownloadStage::Downloading,
+                                    downloaded_bytes: downloaded,
+                                    total_bytes: total,
+                                    speed_bytes_per_sec: speed,
+                                    installer_path: None,
+                                    sha256_verified: false,
+                                    message: format!("正在通过{source_label}下载安装包…"),
+                                });
+                            }
+                        },
+                    );
+
+                    match res {
+                        Ok(bytes) => {
+                            if safe_name.to_ascii_lowercase().ends_with(".exe")
+                                && !file_has_mz_header(&part_path)
+                            {
+                                let _ = std::fs::remove_file(&part_path);
+                                last_err = format!(
+                                    "{source_label}返回的文件不是有效的 Windows 安装程序（可能是镜像错误页）"
+                                );
+                                continue;
+                            }
+                            downloaded_size = Some(bytes);
+                            break;
+                        }
+                        Err(err) => {
+                            let _ = std::fs::remove_file(&part_path);
+                            if rt.update_cancel.load(Ordering::Relaxed) {
+                                rt.emit(EngineEvent::UpdateDownloadProgress {
+                                    stage: UpdateDownloadStage::Cancelled,
+                                    downloaded_bytes: 0,
+                                    total_bytes: None,
+                                    speed_bytes_per_sec: 0,
+                                    installer_path: None,
+                                    sha256_verified: false,
+                                    message: "已取消更新下载".into(),
+                                });
+                                return;
+                            }
+                            last_err = err;
+                        }
+                    }
+                }
+
+                let Some(total_written) = downloaded_size else {
+                    rt.emit(EngineEvent::UpdateDownloadProgress {
+                        stage: UpdateDownloadStage::Failed,
+                        downloaded_bytes: 0,
+                        total_bytes: None,
+                        speed_bytes_per_sec: 0,
+                        installer_path: None,
+                        sha256_verified: false,
+                        message: format!("下载更新失败：{last_err}"),
+                    });
+                    return;
+                };
+
+                rt.emit(EngineEvent::UpdateDownloadProgress {
+                    stage: UpdateDownloadStage::Verifying,
+                    downloaded_bytes: total_written,
+                    total_bytes: Some(total_written),
+                    speed_bytes_per_sec: 0,
+                    installer_path: None,
+                    sha256_verified: false,
+                    message: "下载完成，正在校验安装包完整性…".into(),
+                });
+
+                let mut sha256_verified = false;
+                if let Some(ref sha_url) = sha256_url
+                    && !sha_url.trim().is_empty()
+                {
+                    let mut sha_opts = fetch_opts.clone();
+                    sha_opts.timeout = Duration::from_secs(15);
+                    let mut sha_candidates = vec![sha_url.trim().to_string()];
+                    if let Some(m) = mirror_opt {
+                        sha_candidates.push(apply_github_mirror(sha_url.trim(), Some(m)));
+                    }
+                    let mut expected_hash: Option<String> = None;
+                    for u in &sha_candidates {
+                        if let Ok(text) = fetch_text_bounded(u, 64 * 1024, &sha_opts)
+                            && let Some((hash, _)) = parse_sha256sums(&text)
+                                .into_iter()
+                                .find(|(_, name)| name.eq_ignore_ascii_case(&safe_name))
+                        {
+                            expected_hash = Some(hash);
+                            break;
+                        }
+                    }
+
+                    if let Some(expected) = expected_hash {
+                        match compute_file_sha256(&part_path) {
+                            Ok(actual) if actual.eq_ignore_ascii_case(&expected) => {
+                                sha256_verified = true;
+                            }
+                            Ok(actual) => {
+                                let _ = std::fs::remove_file(&part_path);
+                                rt.emit(EngineEvent::UpdateDownloadProgress {
+                                    stage: UpdateDownloadStage::Failed,
+                                    downloaded_bytes: 0,
+                                    total_bytes: None,
+                                    speed_bytes_per_sec: 0,
+                                    installer_path: None,
+                                    sha256_verified: false,
+                                    message: format!(
+                                        "安装包 SHA-256 校验失败（期望 {}…，实际 {}…），已删除损坏文件",
+                                        &expected[..12.min(expected.len())],
+                                        &actual[..12.min(actual.len())]
+                                    ),
+                                });
+                                return;
+                            }
+                            Err(err) => {
+                                let _ = std::fs::remove_file(&part_path);
+                                rt.emit(EngineEvent::UpdateDownloadProgress {
+                                    stage: UpdateDownloadStage::Failed,
+                                    downloaded_bytes: 0,
+                                    total_bytes: None,
+                                    speed_bytes_per_sec: 0,
+                                    installer_path: None,
+                                    sha256_verified: false,
+                                    message: format!("计算安装包校验值失败：{err}"),
+                                });
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                let _ = std::fs::remove_file(&final_path);
+                if let Err(err) = std::fs::rename(&part_path, &final_path) {
+                    let _ = std::fs::remove_file(&part_path);
+                    rt.emit(EngineEvent::UpdateDownloadProgress {
+                        stage: UpdateDownloadStage::Failed,
+                        downloaded_bytes: 0,
+                        total_bytes: None,
+                        speed_bytes_per_sec: 0,
+                        installer_path: None,
+                        sha256_verified: false,
+                        message: format!("保存安装包失败：{err}"),
+                    });
+                    return;
+                }
+
+                let msg = if sha256_verified {
+                    format!("安装包 {safe_name} 已下载并完成 SHA-256 校验，可立即安装")
+                } else {
+                    format!("安装包 {safe_name} 已下载完成，可立即安装")
+                };
+                rt.emit(EngineEvent::UpdateDownloadProgress {
+                    stage: UpdateDownloadStage::Ready,
+                    downloaded_bytes: total_written,
+                    total_bytes: Some(total_written),
+                    speed_bytes_per_sec: 0,
+                    installer_path: Some(final_path.display().to_string()),
+                    sha256_verified,
+                    message: msg,
+                });
+            });
+
+        if let Err(err) = spawn_res {
+            self.state
+                .write()
+                .unwrap_or_else(|p| p.into_inner())
+                .update_downloading = false;
+            return Err(format!("无法启动更新下载线程：{err}"));
+        }
         Ok(())
     }
 
@@ -2510,6 +2853,71 @@ impl Drop for EngineRuntime {
     }
 }
 
+fn sanitize_update_asset_name(raw_name: &str, fallback_url: &str) -> Result<String, String> {
+    let candidate = if !raw_name.trim().is_empty() {
+        raw_name.trim()
+    } else {
+        fallback_url
+            .split(['?', '#'])
+            .next()
+            .unwrap_or_default()
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+    };
+    let file_name = Path::new(candidate)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(str::trim)
+        .unwrap_or_default();
+    if file_name.is_empty()
+        || file_name == "."
+        || file_name == ".."
+        || file_name.contains(['/', '\\', ':'])
+    {
+        return Err("更新安装包文件名无效".into());
+    }
+    let lower = file_name.to_ascii_lowercase();
+    if !(lower.ends_with(".exe") || lower.ends_with(".msi") || lower.ends_with(".zip")) {
+        return Err("仅支持下载 .exe、.msi 或 .zip 格式的更新包".into());
+    }
+    Ok(file_name.to_string())
+}
+
+fn file_has_mz_header(path: &Path) -> bool {
+    use std::io::Read as _;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 2];
+    file.read_exact(&mut magic).is_ok() && magic == *b"MZ"
+}
+
+fn compute_file_sha256(path: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read as _;
+    let mut file =
+        std::fs::File::open(path).map_err(|error| format!("无法打开下载的安装包：{error}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|error| format!("读取安装包失败：{error}"))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    Ok(hex)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2609,6 +3017,149 @@ mod tests {
         assert!(!sink.0.lock().unwrap().is_empty());
         rt.prepare_close().unwrap();
         rt.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn in_app_update_download_verifies_sha256_and_rejects_corrupt_payload() {
+        use sha2::{Digest, Sha256};
+
+        let dir = std::env::temp_dir().join(format!(
+            "swiftsub-upd-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let payload: Vec<u8> = [b"MZ\x90\x00".as_slice(), &[0x42u8; 2048]].concat();
+        let mut expected_hex = String::new();
+        for b in Sha256::digest(&payload) {
+            use std::fmt::Write as _;
+            let _ = write!(&mut expected_hex, "{b:02x}");
+        }
+        let good_sums = format!("{expected_hex}  SwiftSub-v2.1.0-windows-x64-Setup.exe\n");
+        let bad_sums =
+            "0000000000000000000000000000000000000000000000000000000000000000  SwiftSub-v2.1.0-windows-x64-Setup.exe\n"
+                .to_string();
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server_payload = payload.clone();
+        let server_good = good_sums.clone();
+        let server_bad = bad_sums.clone();
+        let server_thread = std::thread::spawn(move || {
+            for _ in 0..4 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+                let mut req = vec![0u8; 4096];
+                let n = stream.read(&mut req).unwrap_or(0);
+                let head = String::from_utf8_lossy(&req[..n]);
+                let path = head
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .unwrap_or("/");
+                let body: &[u8] = match path {
+                    "/setup.exe" => &server_payload,
+                    "/good.sha256" => server_good.as_bytes(),
+                    "/bad.sha256" => server_bad.as_bytes(),
+                    _ => b"",
+                };
+                let resp_head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(resp_head.as_bytes());
+                let _ = stream.write_all(body);
+            }
+        });
+
+        let sink = Arc::new(RecordingSink(Mutex::new(Vec::new())));
+        let (rt, _) = EngineRuntime::start(
+            EngineBootOptions {
+                data_dir: dir.clone(),
+                exe_path: dir.join("swiftsub.exe"),
+                demo_mode: false,
+                app_version: "2.0.2".into(),
+            },
+            sink.clone(),
+        )
+        .unwrap();
+        rt.set_fetch_proxy(FetchProxyMode::Direct, None).unwrap();
+
+        // Validate & persist update mirror URL
+        assert!(rt.set_update_mirror("not a url".into()).is_err());
+        assert_eq!(
+            rt.set_update_mirror("https://ghfast.top/".into()).unwrap(),
+            "https://ghfast.top/"
+        );
+        assert_eq!(rt.set_update_mirror(String::new()).unwrap(), "");
+
+        // 1. Valid download + SHA-256 verification succeeds
+        rt.download_app_update(
+            format!("http://127.0.0.1:{port}/setup.exe"),
+            "SwiftSub-v2.1.0-windows-x64-Setup.exe".into(),
+            Some(format!("http://127.0.0.1:{port}/good.sha256")),
+        )
+        .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let ready = loop {
+            let found = sink.0.lock().unwrap().iter().find_map(|ev| match ev {
+                EngineEvent::UpdateDownloadProgress {
+                    stage: UpdateDownloadStage::Ready,
+                    installer_path,
+                    sha256_verified,
+                    ..
+                } => Some((installer_path.clone(), *sha256_verified)),
+                _ => None,
+            });
+            if let Some(res) = found {
+                break res;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for Ready event"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert!(ready.1);
+        let saved_path = PathBuf::from(ready.0.unwrap());
+        assert_eq!(std::fs::read(&saved_path).unwrap(), payload);
+
+        // 2. Corrupt SHA-256 fails and deletes the .part file
+        sink.0.lock().unwrap().clear();
+        rt.download_app_update(
+            format!("http://127.0.0.1:{port}/setup.exe"),
+            "SwiftSub-v2.1.0-windows-x64-Setup.exe".into(),
+            Some(format!("http://127.0.0.1:{port}/bad.sha256")),
+        )
+        .unwrap();
+
+        let deadline2 = Instant::now() + Duration::from_secs(5);
+        let failed_msg = loop {
+            let found = sink.0.lock().unwrap().iter().find_map(|ev| match ev {
+                EngineEvent::UpdateDownloadProgress {
+                    stage: UpdateDownloadStage::Failed,
+                    message,
+                    ..
+                } => Some(message.clone()),
+                _ => None,
+            });
+            if let Some(msg) = found {
+                break msg;
+            }
+            assert!(
+                Instant::now() < deadline2,
+                "timed out waiting for Failed event"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert!(failed_msg.contains("SHA-256"), "{failed_msg}");
+
+        rt.shutdown();
+        let _ = server_thread.join();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

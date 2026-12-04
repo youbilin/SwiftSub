@@ -52,6 +52,8 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
     private int _activeTab;
     private bool _initializingSources = true;
 
+    public bool DidMutate { get; private set; }
+
     public WorkspaceRulePickerDialog(GeneratorViewModel viewModel, string targetGroupName)
         : this(
             targetGroupName,
@@ -114,6 +116,7 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
 
         Title = $"为「{targetGroupName}」添加规则";
         MoveExistingCheckBox.Visibility = supportsMoveExisting ? Visibility.Visible : Visibility.Collapsed;
+        RuleComposer.TargetGroupName = targetGroupName;
 
         var all = _searchCatalog(_targetGroupName, null, null);
         CatalogTabBtn.Content = $"内置规则库 ({all.Count})";
@@ -145,13 +148,40 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
         ManualPanel.Visibility = tab == 2 ? Visibility.Visible : Visibility.Collapsed;
         ThemeHelper.SetInfoBar(ErrorBar, null);
         UpdatePrimaryButtonLabel();
+        if (tab == 2)
+        {
+            RuleComposer.FocusActiveInput();
+        }
     }
 
     private void UpdatePrimaryButtonLabel()
     {
-        PrimaryButtonText = _activeTab == 0 && _selectedRuleIds.Count > 0
-            ? $"添加到此策略组 ({_selectedRuleIds.Count})"
-            : "添加到此策略组";
+        if (_activeTab == 0 && _selectedRuleIds.Count > 0)
+        {
+            PrimaryButtonText = $"添加到此策略组 ({_selectedRuleIds.Count})";
+        }
+        else if (_activeTab == 2 && RuleComposer.CurrentRuleCount > 0)
+        {
+            PrimaryButtonText = $"添加到此策略组 ({RuleComposer.CurrentRuleCount})";
+        }
+        else
+        {
+            PrimaryButtonText = "添加到此策略组";
+        }
+    }
+
+    private void RuleComposer_InputChanged(object? sender, EventArgs e)
+    {
+        ThemeHelper.SetInfoBar(ErrorBar, null);
+        UpdatePrimaryButtonLabel();
+    }
+
+    private void RuleComposer_SubmitRequested(object? sender, EventArgs e)
+    {
+        if (TryCommitCurrentTab())
+        {
+            Hide();
+        }
     }
 
     private void CatalogFilter_Changed(object sender, TextChangedEventArgs e)
@@ -215,6 +245,14 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
 
     private void ContentDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
+        if (!TryCommitCurrentTab())
+        {
+            args.Cancel = true;
+        }
+    }
+
+    private bool TryCommitCurrentTab()
+    {
         try
         {
             ThemeHelper.SetInfoBar(ErrorBar, null);
@@ -223,11 +261,12 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
                 if (_selectedRuleIds.Count == 0)
                 {
                     ThemeHelper.SetInfoBar(ErrorBar, "请至少勾选一条规则集。");
-                    args.Cancel = true;
-                    return;
+                    return false;
                 }
 
                 _addCatalogRules(_targetGroupName, [.. _selectedRuleIds], MoveExistingCheckBox.IsChecked == true);
+                DidMutate = true;
+                return true;
             }
             else if (_activeTab == 1)
             {
@@ -235,29 +274,34 @@ public sealed partial class WorkspaceRulePickerDialog : ContentDialog
                 if (string.IsNullOrWhiteSpace(url))
                 {
                     ThemeHelper.SetInfoBar(ErrorBar, "请输入规则集链接。");
-                    args.Cancel = true;
-                    return;
+                    return false;
                 }
 
                 _addCustomRuleUrl(_targetGroupName, url);
+                DidMutate = true;
+                return true;
             }
             else
             {
-                var line = ManualRuleBox.Text.Trim();
-                if (string.IsNullOrWhiteSpace(line))
+                if (!RuleComposer.TryBuildSubmission(
+                    ensureTarget: false,
+                    out var payload,
+                    out _,
+                    out var errorMessage))
                 {
-                    ThemeHelper.SetInfoBar(ErrorBar, "请输入手写规则行。");
-                    args.Cancel = true;
-                    return;
+                    ThemeHelper.SetInfoBar(ErrorBar, errorMessage);
+                    return false;
                 }
 
-                _addManualRule(_targetGroupName, line);
+                _addManualRule(_targetGroupName, payload);
+                DidMutate = true;
+                return true;
             }
         }
         catch (SwiftSubEngineException ex)
         {
             ThemeHelper.SetInfoBar(ErrorBar, ex.Message);
-            args.Cancel = true;
+            return false;
         }
     }
 }

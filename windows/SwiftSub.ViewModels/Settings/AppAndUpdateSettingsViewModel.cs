@@ -84,6 +84,16 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
     public ObservableCollection<SavedConfigCard> SavedConfigs { get; } = [];
 
     // Version & Updates
+    public static readonly IReadOnlyList<(string Key, string Label, string MirrorUrl)> UpdateMirrorPresets =
+    [
+        ("official", "GitHub 官方源（自动复用抓取代理）", string.Empty),
+        ("ghfast", "ghfast.top 镜像加速", "https://ghfast.top/"),
+        ("ghproxy", "gh-proxy.com 镜像加速", "https://gh-proxy.com/"),
+        ("custom", "自定义镜像前缀", string.Empty),
+    ];
+
+    public event EventHandler<string>? UpdateReadyForInstall;
+
     [ObservableProperty]
     public partial string CurrentVersion { get; set; } = AppMetadata.Version;
 
@@ -91,7 +101,34 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
     public partial string UpdateRepo { get; set; } = "youbilin/SwiftSub";
 
     [ObservableProperty]
+    public partial string UpdateMirrorUrl { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SelectedUpdateMirrorKey { get; set; } = "official";
+
+    [ObservableProperty]
     public partial bool IsCheckingUpdate { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsDownloadingUpdate { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsVerifyingUpdate { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsUpdateProgressIndeterminate { get; set; }
+
+    [ObservableProperty]
+    public partial double UpdateDownloadPercent { get; set; }
+
+    [ObservableProperty]
+    public partial string? UpdateDownloadProgressText { get; set; }
+
+    [ObservableProperty]
+    public partial string? DownloadedInstallerPath { get; set; }
+
+    [ObservableProperty]
+    public partial bool UpdateSha256Verified { get; set; }
 
     [ObservableProperty]
     public partial ReleaseInfo? LatestRelease { get; set; }
@@ -103,9 +140,52 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
     public partial string? ErrorMessage { get; set; }
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
+    public bool ShowCustomUpdateMirror => string.Equals(SelectedUpdateMirrorKey, "custom", StringComparison.Ordinal);
     public bool HasReleaseUpdate => LatestRelease is { HasUpdate: true };
+    public bool HasDirectDownloadUrl => !string.IsNullOrWhiteSpace(LatestRelease?.DownloadUrl);
+    public bool HasReleaseNotes => !string.IsNullOrWhiteSpace(LatestRelease?.Notes);
+    public bool IsUpdateTransferActive => IsDownloadingUpdate || IsVerifyingUpdate;
+    public bool IsUpdateBusy => IsCheckingUpdate || IsDownloadingUpdate || IsVerifyingUpdate;
+    public bool IsUpdateReady => !string.IsNullOrWhiteSpace(DownloadedInstallerPath) && !IsUpdateTransferActive;
+    public bool CanStartInAppDownload => HasReleaseUpdate && HasDirectDownloadUrl && !IsUpdateTransferActive && !IsUpdateReady;
+    public bool ShowNoInstallerHint => HasReleaseUpdate && !HasDirectDownloadUrl;
     public bool HasSavedConfigs => SavedConfigs.Count > 0;
     public string VersionBannerText => $"SwiftSub v{CurrentVersion}（WinUI 3 + Rust UniFFI 核心引擎）";
+    public string RepoReleasesPageUrl => $"https://github.com/{UpdateRepo.Trim().Trim('/')}/releases";
+    public string LatestReleaseTitle => LatestRelease is null ? string.Empty : $"发现新版本 v{LatestRelease.LatestVersion}";
+    public string LatestReleaseNotes => LatestRelease?.Notes ?? string.Empty;
+
+    public string ReleaseAssetSummary
+    {
+        get
+        {
+            if (LatestRelease is null)
+            {
+                return string.Empty;
+            }
+
+            if (string.IsNullOrWhiteSpace(LatestRelease.DownloadUrl))
+            {
+                return "当前 Release 暂未检测到可直接安装的 Windows 安装包，请点击「在浏览器打开」手动查看。";
+            }
+
+            var name = string.IsNullOrWhiteSpace(LatestRelease.AssetName)
+                ? "Windows 安装包"
+                : LatestRelease.AssetName;
+            var sizePart = LatestRelease.AssetSize is > 0
+                ? $" · {FormatBytes(LatestRelease.AssetSize.Value)}"
+                : string.Empty;
+            var shaPart = !string.IsNullOrWhiteSpace(LatestRelease.Sha256Url)
+                ? " · 支持 SHA-256 校验"
+                : string.Empty;
+            return $"{name}{sizePart}{shaPart}";
+        }
+    }
+
+    public string? EffectiveDownloadUrl =>
+        string.IsNullOrWhiteSpace(LatestRelease?.DownloadUrl)
+            ? null
+            : ApplyMirrorPrefix(LatestRelease.DownloadUrl, UpdateMirrorUrl);
 
     public AppAndUpdateSettingsViewModel(
         IEngineClient engine,
@@ -440,10 +520,50 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
     // Version & Updates
     // -------------------------------------------------------------------------
 
+    public void SelectUpdateMirrorPreset(string key)
+    {
+        SelectedUpdateMirrorKey = key;
+        OnPropertyChanged(nameof(ShowCustomUpdateMirror));
+
+        if (!string.Equals(key, "custom", StringComparison.Ordinal))
+        {
+            var preset = UpdateMirrorPresets.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.Ordinal));
+            UpdateMirrorUrl = preset.MirrorUrl ?? string.Empty;
+            SaveUpdateMirror();
+        }
+    }
+
+    [RelayCommand]
+    public void SaveUpdateMirror()
+    {
+        if (!_engine.IsStarted)
+        {
+            return;
+        }
+
+        try
+        {
+            ErrorMessage = null;
+            var saved = _engine.SetUpdateMirror(UpdateMirrorUrl.Trim());
+            UpdateMirrorUrl = saved;
+            SelectedUpdateMirrorKey = DetectUpdateMirrorKey(saved);
+            OnPropertyChanged(nameof(ShowCustomUpdateMirror));
+            OnPropertyChanged(nameof(EffectiveDownloadUrl));
+            _shell.ShowToast(
+                ToastSeverity.Success,
+                string.IsNullOrEmpty(saved) ? "已切换为 GitHub 官方更新源" : "已保存更新加速镜像配置");
+        }
+        catch (SwiftSubEngineException ex)
+        {
+            ErrorMessage = ex.Message;
+            _shell.ShowToast(ToastSeverity.Error, ex.Message);
+        }
+    }
+
     [RelayCommand]
     public void CheckForUpdates()
     {
-        if (!_engine.IsStarted || IsCheckingUpdate)
+        if (!_engine.IsStarted || IsUpdateBusy)
         {
             return;
         }
@@ -452,7 +572,11 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
         {
             ErrorMessage = null;
             IsCheckingUpdate = true;
-            UpdateStatusMessage = "正在检查 GitHub 最新版本…";
+            DownloadedInstallerPath = null;
+            UpdateSha256Verified = false;
+            UpdateDownloadProgressText = null;
+            UpdateDownloadPercent = 0;
+            UpdateStatusMessage = "正在检查最新版本（API 限流时自动切换直连解析）…";
             _engine.CheckForUpdates();
         }
         catch (SwiftSubEngineException ex)
@@ -461,6 +585,111 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
             UpdateStatusMessage = ex.Message;
             ErrorMessage = ex.Message;
         }
+    }
+
+    [RelayCommand]
+    public void StartUpdateDownload()
+    {
+        if (!_engine.IsStarted || IsUpdateTransferActive || LatestRelease is not { HasUpdate: true } release)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(release.DownloadUrl))
+        {
+            ErrorMessage = "当前版本没有可用的 Windows 安装包下载链接。";
+            return;
+        }
+
+        try
+        {
+            ErrorMessage = null;
+            DownloadedInstallerPath = null;
+            UpdateSha256Verified = false;
+            IsDownloadingUpdate = true;
+            IsVerifyingUpdate = false;
+            IsUpdateProgressIndeterminate = true;
+            UpdateDownloadPercent = 0;
+            UpdateDownloadProgressText = "正在连接更新下载源…";
+            var assetName = string.IsNullOrWhiteSpace(release.AssetName)
+                ? $"SwiftSub-v{release.LatestVersion}-Setup.exe"
+                : release.AssetName;
+            _engine.DownloadAppUpdate(release.DownloadUrl, assetName, release.Sha256Url);
+        }
+        catch (SwiftSubEngineException ex)
+        {
+            IsDownloadingUpdate = false;
+            IsVerifyingUpdate = false;
+            UpdateDownloadProgressText = ex.Message;
+            ErrorMessage = ex.Message;
+            _shell.ShowToast(ToastSeverity.Error, ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    public void CancelUpdateDownload()
+    {
+        if (!_engine.IsStarted || !IsUpdateTransferActive)
+        {
+            return;
+        }
+
+        _engine.CancelAppUpdateDownload();
+        UpdateDownloadProgressText = "正在取消下载…";
+    }
+
+    [RelayCommand]
+    public void CopyDownloadUrl()
+    {
+        var url = EffectiveDownloadUrl ?? LatestRelease?.ReleaseUrl;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        _clipboard.SetText(url);
+        _shell.ShowToast(ToastSeverity.Success, "已复制更新下载链接");
+    }
+
+    public static string ApplyMirrorPrefix(string url, string? mirrorUrl)
+    {
+        var trimmed = mirrorUrl?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return url;
+        }
+
+        return trimmed.Contains("{url}", StringComparison.Ordinal)
+            ? trimmed.Replace("{url}", url, StringComparison.Ordinal)
+            : $"{trimmed.TrimEnd('/')}/{url}";
+    }
+
+    public static string FormatBytes(ulong bytes) => bytes switch
+    {
+        >= 1024UL * 1024 * 1024 => $"{bytes / (1024.0 * 1024 * 1024):F2} GB",
+        >= 1024UL * 1024 => $"{bytes / (1024.0 * 1024):F1} MB",
+        >= 1024UL => $"{bytes / 1024.0:F0} KB",
+        _ => $"{bytes} B",
+    };
+
+    private static string DetectUpdateMirrorKey(string? mirrorUrl)
+    {
+        var trimmed = mirrorUrl?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return "official";
+        }
+
+        foreach (var preset in UpdateMirrorPresets)
+        {
+            if (!string.IsNullOrEmpty(preset.MirrorUrl)
+                && string.Equals(preset.MirrorUrl.TrimEnd('/'), trimmed.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                return preset.Key;
+            }
+        }
+
+        return "custom";
     }
 
     private void ApplyAppSettings(AppSettings s)
@@ -473,8 +702,13 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
         FetchProxyUrl = s.FetchProxyUrl;
         MihomoBinaryPath = s.MihomoBinaryPath ?? string.Empty;
         UpdateRepo = s.UpdateRepo;
+        UpdateMirrorUrl = s.UpdateMirrorUrl;
+        SelectedUpdateMirrorKey = DetectUpdateMirrorKey(s.UpdateMirrorUrl);
         BackupRestorePending = s.BackupRestorePending;
         OnPropertyChanged(nameof(ShowCustomProxyUrl));
+        OnPropertyChanged(nameof(ShowCustomUpdateMirror));
+        OnPropertyChanged(nameof(RepoReleasesPageUrl));
+        OnPropertyChanged(nameof(EffectiveDownloadUrl));
     }
 
     private void ApplyServerStatus(ServerStatus st)
@@ -495,8 +729,35 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
     }
 
     partial void OnCurrentVersionChanged(string value) => OnPropertyChanged(nameof(VersionBannerText));
+    partial void OnUpdateRepoChanged(string value) => OnPropertyChanged(nameof(RepoReleasesPageUrl));
+    partial void OnUpdateMirrorUrlChanged(string value) => OnPropertyChanged(nameof(EffectiveDownloadUrl));
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
-    partial void OnLatestReleaseChanged(ReleaseInfo? value) => OnPropertyChanged(nameof(HasReleaseUpdate));
+
+    partial void OnIsCheckingUpdateChanged(bool value) => NotifyUpdateStateProperties();
+    partial void OnIsDownloadingUpdateChanged(bool value) => NotifyUpdateStateProperties();
+    partial void OnIsVerifyingUpdateChanged(bool value) => NotifyUpdateStateProperties();
+    partial void OnDownloadedInstallerPathChanged(string? value) => NotifyUpdateStateProperties();
+
+    partial void OnLatestReleaseChanged(ReleaseInfo? value)
+    {
+        OnPropertyChanged(nameof(HasReleaseUpdate));
+        OnPropertyChanged(nameof(HasDirectDownloadUrl));
+        OnPropertyChanged(nameof(HasReleaseNotes));
+        OnPropertyChanged(nameof(LatestReleaseTitle));
+        OnPropertyChanged(nameof(LatestReleaseNotes));
+        OnPropertyChanged(nameof(ReleaseAssetSummary));
+        OnPropertyChanged(nameof(EffectiveDownloadUrl));
+        OnPropertyChanged(nameof(ShowNoInstallerHint));
+        NotifyUpdateStateProperties();
+    }
+
+    private void NotifyUpdateStateProperties()
+    {
+        OnPropertyChanged(nameof(IsUpdateTransferActive));
+        OnPropertyChanged(nameof(IsUpdateBusy));
+        OnPropertyChanged(nameof(IsUpdateReady));
+        OnPropertyChanged(nameof(CanStartInAppDownload));
+    }
 
     public void Dispose()
     {
@@ -538,12 +799,86 @@ public sealed partial class AppAndUpdateSettingsViewModel : ObservableObject, ID
                 }
                 break;
 
+            case EngineEvent.UpdateDownloadProgress prog:
+                ApplyUpdateDownloadProgress(prog);
+                break;
+
             case EngineEvent.StateChanged { Domain: StateDomain.ServerAndLan or StateDomain.SavedConfigs }:
                 if (_engine.IsStarted)
                 {
                     ApplyServerStatus(_engine.GetServerStatus());
                     RefreshSavedConfigs();
                 }
+                break;
+        }
+    }
+
+    private void ApplyUpdateDownloadProgress(EngineEvent.UpdateDownloadProgress prog)
+    {
+        switch (prog.Stage)
+        {
+            case UpdateDownloadStage.Downloading:
+                IsDownloadingUpdate = true;
+                IsVerifyingUpdate = false;
+                if (prog.TotalBytes is > 0)
+                {
+                    IsUpdateProgressIndeterminate = false;
+                    UpdateDownloadPercent = Math.Clamp(prog.DownloadedBytes * 100.0 / prog.TotalBytes.Value, 0, 100);
+                    var speedPart = prog.SpeedBytesPerSec > 0 ? $" · {FormatBytes(prog.SpeedBytesPerSec)}/s" : string.Empty;
+                    UpdateDownloadProgressText =
+                        $"{prog.Message} {FormatBytes(prog.DownloadedBytes)} / {FormatBytes(prog.TotalBytes.Value)} ({UpdateDownloadPercent:F0}%){speedPart}";
+                }
+                else
+                {
+                    IsUpdateProgressIndeterminate = true;
+                    var speedPart = prog.SpeedBytesPerSec > 0 ? $" · {FormatBytes(prog.SpeedBytesPerSec)}/s" : string.Empty;
+                    UpdateDownloadProgressText = prog.DownloadedBytes > 0
+                        ? $"{prog.Message} 已下载 {FormatBytes(prog.DownloadedBytes)}{speedPart}"
+                        : prog.Message;
+                }
+                break;
+
+            case UpdateDownloadStage.Verifying:
+                IsDownloadingUpdate = false;
+                IsVerifyingUpdate = true;
+                IsUpdateProgressIndeterminate = true;
+                UpdateDownloadPercent = 100;
+                UpdateDownloadProgressText = prog.Message;
+                break;
+
+            case UpdateDownloadStage.Ready:
+                IsDownloadingUpdate = false;
+                IsVerifyingUpdate = false;
+                IsUpdateProgressIndeterminate = false;
+                UpdateDownloadPercent = 100;
+                UpdateSha256Verified = prog.Sha256Verified;
+                DownloadedInstallerPath = prog.InstallerPath;
+                UpdateDownloadProgressText = prog.Message;
+                _shell.ShowToast(ToastSeverity.Success, prog.Message);
+                if (!string.IsNullOrWhiteSpace(prog.InstallerPath))
+                {
+                    UpdateReadyForInstall?.Invoke(this, prog.InstallerPath);
+                }
+                break;
+
+            case UpdateDownloadStage.Cancelled:
+                IsDownloadingUpdate = false;
+                IsVerifyingUpdate = false;
+                IsUpdateProgressIndeterminate = false;
+                UpdateDownloadPercent = 0;
+                DownloadedInstallerPath = null;
+                UpdateDownloadProgressText = prog.Message;
+                _shell.ShowToast(ToastSeverity.Info, prog.Message);
+                break;
+
+            case UpdateDownloadStage.Failed:
+                IsDownloadingUpdate = false;
+                IsVerifyingUpdate = false;
+                IsUpdateProgressIndeterminate = false;
+                DownloadedInstallerPath = null;
+                UpdateDownloadProgressText = prog.Message;
+                ErrorMessage = prog.Message;
+                _shell.ShowToast(ToastSeverity.Error, prog.Message);
                 break;
         }
     }

@@ -40,19 +40,42 @@ public sealed partial class SavedRulePickerDialog : ContentDialog
         _viewModel = viewModel;
         InitializeComponent();
 
+        var knownTargets = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "DIRECT",
+            "REJECT",
+            "REJECT-DROP",
+        };
         foreach (var g in _viewModel.Groups)
         {
             TargetGroupCombo.Items.Add(g.Name);
+            knownTargets.Add(g.Name);
+        }
+
+        foreach (var n in _viewModel.AllNodes)
+        {
+            knownTargets.Add(n.Name);
         }
 
         TargetGroupCombo.Items.Add("DIRECT");
         TargetGroupCombo.Items.Add("REJECT");
         TargetGroupCombo.SelectedIndex = 0;
 
+        RuleComposer.KnownTargets = knownTargets;
+        RuleComposer.TargetGroupName = TargetGroupCombo.SelectedItem as string ?? "DIRECT";
+
         _allCatalog = [.. _viewModel.SearchRuleCatalog("PROXY", null, null)];
         CatalogBtn.Content = $"规则库多选 ({_allCatalog.Count})";
         Loaded += (_, _) => RenderCatalog();
         Closed += (_, _) => _searchDebounceTimer?.Stop();
+    }
+
+    private void TargetGroupCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (RuleComposer is not null)
+        {
+            RuleComposer.TargetGroupName = TargetGroupCombo.SelectedItem as string ?? "DIRECT";
+        }
     }
 
     private void CatalogBtn_Click(object sender, RoutedEventArgs e) => SetTab(0);
@@ -70,13 +93,40 @@ public sealed partial class SavedRulePickerDialog : ContentDialog
         ManualPanel.Visibility = tab == 2 ? Visibility.Visible : Visibility.Collapsed;
         ThemeHelper.SetInfoBar(ErrorBar, null);
         UpdatePrimaryButtonLabel();
+        if (tab == 2)
+        {
+            RuleComposer.FocusActiveInput();
+        }
     }
 
     private void UpdatePrimaryButtonLabel()
     {
-        PrimaryButtonText = _activeTab == 0 && _selectedUrls.Count > 0
-            ? $"添加 ({_selectedUrls.Count})"
-            : "添加";
+        if (_activeTab == 0 && _selectedUrls.Count > 0)
+        {
+            PrimaryButtonText = $"添加 ({_selectedUrls.Count})";
+        }
+        else if (_activeTab == 2 && RuleComposer.CurrentRuleCount > 0)
+        {
+            PrimaryButtonText = $"添加 ({RuleComposer.CurrentRuleCount})";
+        }
+        else
+        {
+            PrimaryButtonText = "添加";
+        }
+    }
+
+    private void RuleComposer_InputChanged(object? sender, EventArgs e)
+    {
+        ThemeHelper.SetInfoBar(ErrorBar, null);
+        UpdatePrimaryButtonLabel();
+    }
+
+    private void RuleComposer_SubmitRequested(object? sender, EventArgs e)
+    {
+        if (TryCommitCurrentTab())
+        {
+            Hide();
+        }
     }
 
     private void CatalogSearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -126,6 +176,14 @@ public sealed partial class SavedRulePickerDialog : ContentDialog
 
     private void ContentDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
+        if (!TryCommitCurrentTab())
+        {
+            args.Cancel = true;
+        }
+    }
+
+    private bool TryCommitCurrentTab()
+    {
         var target = TargetGroupCombo.SelectedItem as string ?? "DIRECT";
         ThemeHelper.SetInfoBar(ErrorBar, null);
 
@@ -134,8 +192,7 @@ public sealed partial class SavedRulePickerDialog : ContentDialog
             if (_selectedUrls.Count == 0)
             {
                 ThemeHelper.SetInfoBar(ErrorBar, "请至少选择一条规则集。");
-                args.Cancel = true;
-                return;
+                return false;
             }
 
             foreach (var url in _selectedUrls)
@@ -143,10 +200,11 @@ public sealed partial class SavedRulePickerDialog : ContentDialog
                 if (!_viewModel.Mutate(new SavedEditorAction.AddRuleSetUrl(target, url)))
                 {
                     ThemeHelper.SetInfoBar(ErrorBar, _viewModel.ErrorMessage ?? "添加规则集失败");
-                    args.Cancel = true;
-                    return;
+                    return false;
                 }
             }
+
+            return true;
         }
         else if (_activeTab == 1)
         {
@@ -154,36 +212,37 @@ public sealed partial class SavedRulePickerDialog : ContentDialog
             if (string.IsNullOrWhiteSpace(url))
             {
                 ThemeHelper.SetInfoBar(ErrorBar, "请输入规则集 URL。");
-                args.Cancel = true;
-                return;
+                return false;
             }
 
             if (!_viewModel.Mutate(new SavedEditorAction.AddRuleSetUrl(target, url)))
             {
                 ThemeHelper.SetInfoBar(ErrorBar, _viewModel.ErrorMessage ?? "添加规则集失败");
-                args.Cancel = true;
+                return false;
             }
+
+            return true;
         }
         else
         {
-            var line = ManualRuleBox.Text.Trim();
-            if (string.IsNullOrWhiteSpace(line))
+            RuleComposer.TargetGroupName = target;
+            if (!RuleComposer.TryBuildSubmission(
+                ensureTarget: true,
+                out var payload,
+                out _,
+                out var errorMessage))
             {
-                ThemeHelper.SetInfoBar(ErrorBar, "请输入规则行。");
-                args.Cancel = true;
-                return;
+                ThemeHelper.SetInfoBar(ErrorBar, errorMessage);
+                return false;
             }
 
-            if (line.Split(',').Length == 2)
+            if (!_viewModel.Mutate(new SavedEditorAction.AddRule(payload)))
             {
-                line = $"{line},{target}";
+                ThemeHelper.SetInfoBar(ErrorBar, _viewModel.ErrorMessage ?? "添加自定义规则失败");
+                return false;
             }
 
-            if (!_viewModel.Mutate(new SavedEditorAction.AddRule(line)))
-            {
-                ThemeHelper.SetInfoBar(ErrorBar, _viewModel.ErrorMessage ?? "添加手写规则失败");
-                args.Cancel = true;
-            }
+            return true;
         }
     }
 }

@@ -128,6 +128,7 @@
                     Padding="6,4"
                     ItemsSource="{x:Bind ViewModel.Nodes, Mode=OneWay}"
                     SelectionMode="None"
+                    CanDragItems="True"
                     CanReorderItems="True"
                     AllowDrop="True"
                     ContainerContentChanging="NodesListView_ContainerContentChanging"

@@ -80,14 +80,17 @@ public class MockEngineClient : IEngineClient
         _prefs[key] = value;
 
     public virtual AppSettings GetAppSettings() =>
-        new("mock-data", ThemeMode.System, true, false, FetchProxyMode.System, string.Empty, null, false, null, true, null, "youbilin/SwiftSub", false);
+        new("mock-data", ThemeMode.System, true, false, FetchProxyMode.System, string.Empty, null, false, null, true, null, "youbilin/SwiftSub", string.Empty, false);
 
     public virtual void SetThemeMode(ThemeMode mode) { }
     public virtual void SetCloseToTray(bool enabled) { }
     public virtual void SetAutoStart(bool enabled) { }
     public virtual void SetFetchProxy(FetchProxyMode mode, string? customUrl) { }
     public virtual void SetMihomoBinaryPath(string? path) { }
+    public virtual string SetUpdateMirror(string mirrorUrl) => mirrorUrl;
     public virtual void CheckForUpdates() { }
+    public virtual void DownloadAppUpdate(string downloadUrl, string assetName, string? sha256Url) { }
+    public virtual void CancelAppUpdateDownload() { }
     public virtual void ExportBackup(string destPath, string? passphrase) { }
     public virtual BackupPreview InspectBackup(string srcPath, string? passphrase) => new(srcPath, passphrase is not null, 0, 0, 0);
     public virtual BackupPreview StageBackupRestore(string srcPath, string? passphrase) => new(srcPath, passphrase is not null, 0, 0, 0);

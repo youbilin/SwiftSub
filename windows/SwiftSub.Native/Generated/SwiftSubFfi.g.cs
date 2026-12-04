@@ -1067,6 +1067,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1237,6 +1243,17 @@ static class _UniFFILib {
     [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     void uniffi_swiftsub_ffi_fn_method_swiftsubengine_cancel_app_update_download(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("swiftsub_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      void uniffi_swiftsub_ffi_fn_method_swiftsubengine_check_for_updates(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1370,6 +1387,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_swiftsub_ffi_fn_method_swiftsubengine_delete_subscription(ulong @ptr,long @subId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("swiftsub_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_swiftsub_ffi_fn_method_swiftsubengine_download_app_update(ulong @ptr,RustBuffer @downloadUrl,RustBuffer @assetName,RustBuffer @sha256Url,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2096,6 +2124,17 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_swiftsub_ffi_fn_method_swiftsubengine_set_ui_preference(ulong @ptr,RustBuffer @key,RustBuffer @value,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("swiftsub_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_swiftsub_ffi_fn_method_swiftsubengine_set_update_mirror(ulong @ptr,RustBuffer @mirrorUrl,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3162,6 +3201,17 @@ static class _UniFFILib {
     [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_swiftsub_ffi_checksum_method_swiftsubengine_cancel_app_update_download(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("swiftsub_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_swiftsub_ffi_checksum_method_swiftsubengine_check_for_updates(
     );
 
@@ -3295,6 +3345,17 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_swiftsub_ffi_checksum_method_swiftsubengine_delete_subscription(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("swiftsub_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_swiftsub_ffi_checksum_method_swiftsubengine_download_app_update(
     );
 
     #if NET8_0_OR_GREATER
@@ -4031,6 +4092,17 @@ static class _UniFFILib {
     [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_swiftsub_ffi_checksum_method_swiftsubengine_set_update_mirror(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("swiftsub_ffi")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("swiftsub_ffi", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_swiftsub_ffi_checksum_method_swiftsubengine_set_workspace_dns_override(
     );
 
@@ -4350,6 +4422,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_swiftsub_ffi_checksum_method_swiftsubengine_cancel_app_update_download();
+            if (checksum != 5113) {
+                throw new UniffiContractChecksumException($"SwiftSub.Native.Generated: uniffi bindings expected function `uniffi_swiftsub_ffi_checksum_method_swiftsubengine_cancel_app_update_download` checksum `5113`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_swiftsub_ffi_checksum_method_swiftsubengine_check_for_updates();
             if (checksum != 32596) {
                 throw new UniffiContractChecksumException($"SwiftSub.Native.Generated: uniffi bindings expected function `uniffi_swiftsub_ffi_checksum_method_swiftsubengine_check_for_updates` checksum `32596`, library returned `{checksum}`");
@@ -4425,6 +4503,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_swiftsub_ffi_checksum_method_swiftsubengine_delete_subscription();
             if (checksum != 45970) {
                 throw new UniffiContractChecksumException($"SwiftSub.Native.Generated: uniffi bindings expected function `uniffi_swiftsub_ffi_checksum_method_swiftsubengine_delete_subscription` checksum `45970`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_swiftsub_ffi_checksum_method_swiftsubengine_download_app_update();
+            if (checksum != 12116) {
+                throw new UniffiContractChecksumException($"SwiftSub.Native.Generated: uniffi bindings expected function `uniffi_swiftsub_ffi_checksum_method_swiftsubengine_download_app_update` checksum `12116`, library returned `{checksum}`");
             }
         }
         {
@@ -4821,6 +4905,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_swiftsub_ffi_checksum_method_swiftsubengine_set_ui_preference();
             if (checksum != 5566) {
                 throw new UniffiContractChecksumException($"SwiftSub.Native.Generated: uniffi bindings expected function `uniffi_swiftsub_ffi_checksum_method_swiftsubengine_set_ui_preference` checksum `5566`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_swiftsub_ffi_checksum_method_swiftsubengine_set_update_mirror();
+            if (checksum != 39644) {
+                throw new UniffiContractChecksumException($"SwiftSub.Native.Generated: uniffi bindings expected function `uniffi_swiftsub_ffi_checksum_method_swiftsubengine_set_update_mirror` checksum `39644`, library returned `{checksum}`");
             }
         }
         {
@@ -5305,6 +5395,7 @@ internal interface ISwiftSubEngine {
     void BatchSetGroupMembers(string @groupId, string[] @members, bool @included);
     /// <exception cref="SwiftSubException"></exception>
     uint BatchToggleNodes(string[] @nodeKeys, BatchToggleModeDto @mode);
+    void CancelAppUpdateDownload();
     /// <exception cref="SwiftSubException"></exception>
     void CheckForUpdates();
     void CloseTemplateEditor();
@@ -5330,6 +5421,8 @@ internal interface ISwiftSubEngine {
     void DeleteSavedConfig(string @configId);
     /// <exception cref="SwiftSubException"></exception>
     void DeleteSubscription(long @subId);
+    /// <exception cref="SwiftSubException"></exception>
+    void DownloadAppUpdate(string @downloadUrl, string @assetName, string? @sha256Url);
     /// <exception cref="SwiftSubException"></exception>
     void ExportBackup(string @destPath, string? @passphrase);
     /// <exception cref="SwiftSubException"></exception>
@@ -5458,6 +5551,8 @@ internal interface ISwiftSubEngine {
     void SetThemeMode(ThemeModeDto @mode);
     /// <exception cref="SwiftSubException"></exception>
     void SetUiPreference(string @key, string @value);
+    /// <exception cref="SwiftSubException"></exception>
+    string SetUpdateMirror(string @mirrorUrl);
     /// <exception cref="SwiftSubException"></exception>
     void SetWorkspaceDnsOverride(bool @enabled);
     /// <summary>
@@ -5658,6 +5753,15 @@ internal class SwiftSubEngine : ISwiftSubEngine, IDisposable {
     }
     
     
+    public void CancelAppUpdateDownload() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_swiftsub_ffi_fn_method_swiftsubengine_cancel_app_update_download(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
     /// <exception cref="SwiftSubException"></exception>
     public void CheckForUpdates() {
         CallWithPointer(thisPtr =>
@@ -5779,6 +5883,16 @@ internal class SwiftSubEngine : ISwiftSubEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeSwiftSubError.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_swiftsub_ffi_fn_method_swiftsubengine_delete_subscription(thisPtr, FfiConverterInt64.INSTANCE.Lower(@subId), ref _status)
+));
+    }
+    
+    
+    
+    /// <exception cref="SwiftSubException"></exception>
+    public void DownloadAppUpdate(string @downloadUrl, string @assetName, string? @sha256Url) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeSwiftSubError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_swiftsub_ffi_fn_method_swiftsubengine_download_app_update(thisPtr, FfiConverterString.INSTANCE.Lower(@downloadUrl), FfiConverterString.INSTANCE.Lower(@assetName), FfiConverterOptionalString.INSTANCE.Lower(@sha256Url), ref _status)
 ));
     }
     
@@ -6399,6 +6513,15 @@ internal class SwiftSubEngine : ISwiftSubEngine, IDisposable {
     
     
     /// <exception cref="SwiftSubException"></exception>
+    public string SetUpdateMirror(string @mirrorUrl) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeSwiftSubError.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_swiftsub_ffi_fn_method_swiftsubengine_set_update_mirror(thisPtr, FfiConverterString.INSTANCE.Lower(@mirrorUrl), ref _status)
+)));
+    }
+    
+    
+    /// <exception cref="SwiftSubException"></exception>
     public void SetWorkspaceDnsOverride(bool @enabled) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeSwiftSubError.INSTANCE, (ref UniffiRustCallStatus _status) =>
@@ -6680,6 +6803,7 @@ internal record AppSettingsDto (
     bool ServerLanPrivateOnly, 
     string? MihomoBinaryPath, 
     string UpdateRepo, 
+    string UpdateMirrorUrl, 
     bool BackupRestorePending
 ) {
 }
@@ -6701,6 +6825,7 @@ class FfiConverterTypeAppSettingsDto: FfiConverterRustBuffer<AppSettingsDto> {
             ServerLanPrivateOnly: FfiConverterBoolean.INSTANCE.Read(stream),
             MihomoBinaryPath: FfiConverterOptionalString.INSTANCE.Read(stream),
             UpdateRepo: FfiConverterString.INSTANCE.Read(stream),
+            UpdateMirrorUrl: FfiConverterString.INSTANCE.Read(stream),
             BackupRestorePending: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
@@ -6719,6 +6844,7 @@ class FfiConverterTypeAppSettingsDto: FfiConverterRustBuffer<AppSettingsDto> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.ServerLanPrivateOnly)
             + FfiConverterOptionalString.INSTANCE.AllocationSize(value.MihomoBinaryPath)
             + FfiConverterString.INSTANCE.AllocationSize(value.UpdateRepo)
+            + FfiConverterString.INSTANCE.AllocationSize(value.UpdateMirrorUrl)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.BackupRestorePending);
     }
 
@@ -6735,6 +6861,7 @@ class FfiConverterTypeAppSettingsDto: FfiConverterRustBuffer<AppSettingsDto> {
             FfiConverterBoolean.INSTANCE.Write(value.ServerLanPrivateOnly, stream);
             FfiConverterOptionalString.INSTANCE.Write(value.MihomoBinaryPath, stream);
             FfiConverterString.INSTANCE.Write(value.UpdateRepo, stream);
+            FfiConverterString.INSTANCE.Write(value.UpdateMirrorUrl, stream);
             FfiConverterBoolean.INSTANCE.Write(value.BackupRestorePending, stream);
     }
 }
@@ -7962,6 +8089,10 @@ internal record ReleaseInfoDto (
     string LatestVersion, 
     bool HasUpdate, 
     string ReleaseUrl, 
+    string? DownloadUrl, 
+    string? AssetName, 
+    ulong? AssetSize, 
+    string? Sha256Url, 
     string? PublishedAt, 
     string Notes
 ) {
@@ -7976,6 +8107,10 @@ class FfiConverterTypeReleaseInfoDto: FfiConverterRustBuffer<ReleaseInfoDto> {
             LatestVersion: FfiConverterString.INSTANCE.Read(stream),
             HasUpdate: FfiConverterBoolean.INSTANCE.Read(stream),
             ReleaseUrl: FfiConverterString.INSTANCE.Read(stream),
+            DownloadUrl: FfiConverterOptionalString.INSTANCE.Read(stream),
+            AssetName: FfiConverterOptionalString.INSTANCE.Read(stream),
+            AssetSize: FfiConverterOptionalUInt64.INSTANCE.Read(stream),
+            Sha256Url: FfiConverterOptionalString.INSTANCE.Read(stream),
             PublishedAt: FfiConverterOptionalString.INSTANCE.Read(stream),
             Notes: FfiConverterString.INSTANCE.Read(stream)
         );
@@ -7987,6 +8122,10 @@ class FfiConverterTypeReleaseInfoDto: FfiConverterRustBuffer<ReleaseInfoDto> {
             + FfiConverterString.INSTANCE.AllocationSize(value.LatestVersion)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.HasUpdate)
             + FfiConverterString.INSTANCE.AllocationSize(value.ReleaseUrl)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.DownloadUrl)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.AssetName)
+            + FfiConverterOptionalUInt64.INSTANCE.AllocationSize(value.AssetSize)
+            + FfiConverterOptionalString.INSTANCE.AllocationSize(value.Sha256Url)
             + FfiConverterOptionalString.INSTANCE.AllocationSize(value.PublishedAt)
             + FfiConverterString.INSTANCE.AllocationSize(value.Notes);
     }
@@ -7996,6 +8135,10 @@ class FfiConverterTypeReleaseInfoDto: FfiConverterRustBuffer<ReleaseInfoDto> {
             FfiConverterString.INSTANCE.Write(value.LatestVersion, stream);
             FfiConverterBoolean.INSTANCE.Write(value.HasUpdate, stream);
             FfiConverterString.INSTANCE.Write(value.ReleaseUrl, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.DownloadUrl, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.AssetName, stream);
+            FfiConverterOptionalUInt64.INSTANCE.Write(value.AssetSize, stream);
+            FfiConverterOptionalString.INSTANCE.Write(value.Sha256Url, stream);
             FfiConverterOptionalString.INSTANCE.Write(value.PublishedAt, stream);
             FfiConverterString.INSTANCE.Write(value.Notes, stream);
     }
@@ -9124,6 +9267,16 @@ internal record EngineEvent {
         string? Error
     ) : EngineEvent {}
     
+    public record UpdateDownloadProgress (
+        UpdateDownloadStageDto Stage,
+        ulong DownloadedBytes,
+        ulong? TotalBytes,
+        ulong SpeedBytesPerSec,
+        string? InstallerPath,
+        bool Sha256Verified,
+        string Message
+    ) : EngineEvent {}
+    
     public record ClashImportVerified (
         string ConfigId,
         bool Pulled,
@@ -9183,6 +9336,16 @@ class FfiConverterTypeEngineEvent : FfiConverterRustBuffer<EngineEvent>{
                     FfiConverterOptionalString.INSTANCE.Read(stream)
                 );
             case 9:
+                return new EngineEvent.UpdateDownloadProgress(
+                    FfiConverterTypeUpdateDownloadStageDto.INSTANCE.Read(stream),
+                    FfiConverterUInt64.INSTANCE.Read(stream),
+                    FfiConverterOptionalUInt64.INSTANCE.Read(stream),
+                    FfiConverterUInt64.INSTANCE.Read(stream),
+                    FfiConverterOptionalString.INSTANCE.Read(stream),
+                    FfiConverterBoolean.INSTANCE.Read(stream),
+                    FfiConverterString.INSTANCE.Read(stream)
+                );
+            case 10:
                 return new EngineEvent.ClashImportVerified(
                     FfiConverterString.INSTANCE.Read(stream),
                     FfiConverterBoolean.INSTANCE.Read(stream),
@@ -9229,6 +9392,15 @@ class FfiConverterTypeEngineEvent : FfiConverterRustBuffer<EngineEvent>{
                 return 4
                     + FfiConverterOptionalTypeReleaseInfoDto.INSTANCE.AllocationSize(variant_value.Result)
                     + FfiConverterOptionalString.INSTANCE.AllocationSize(variant_value.Error);
+            case EngineEvent.UpdateDownloadProgress variant_value:
+                return 4
+                    + FfiConverterTypeUpdateDownloadStageDto.INSTANCE.AllocationSize(variant_value.Stage)
+                    + FfiConverterUInt64.INSTANCE.AllocationSize(variant_value.DownloadedBytes)
+                    + FfiConverterOptionalUInt64.INSTANCE.AllocationSize(variant_value.TotalBytes)
+                    + FfiConverterUInt64.INSTANCE.AllocationSize(variant_value.SpeedBytesPerSec)
+                    + FfiConverterOptionalString.INSTANCE.AllocationSize(variant_value.InstallerPath)
+                    + FfiConverterBoolean.INSTANCE.AllocationSize(variant_value.Sha256Verified)
+                    + FfiConverterString.INSTANCE.AllocationSize(variant_value.Message);
             case EngineEvent.ClashImportVerified variant_value:
                 return 4
                     + FfiConverterString.INSTANCE.AllocationSize(variant_value.ConfigId)
@@ -9283,8 +9455,18 @@ class FfiConverterTypeEngineEvent : FfiConverterRustBuffer<EngineEvent>{
                 FfiConverterOptionalTypeReleaseInfoDto.INSTANCE.Write(variant_value.Result, stream);
                 FfiConverterOptionalString.INSTANCE.Write(variant_value.Error, stream);
                 break;
-            case EngineEvent.ClashImportVerified variant_value:
+            case EngineEvent.UpdateDownloadProgress variant_value:
                 stream.WriteInt(9);
+                FfiConverterTypeUpdateDownloadStageDto.INSTANCE.Write(variant_value.Stage, stream);
+                FfiConverterUInt64.INSTANCE.Write(variant_value.DownloadedBytes, stream);
+                FfiConverterOptionalUInt64.INSTANCE.Write(variant_value.TotalBytes, stream);
+                FfiConverterUInt64.INSTANCE.Write(variant_value.SpeedBytesPerSec, stream);
+                FfiConverterOptionalString.INSTANCE.Write(variant_value.InstallerPath, stream);
+                FfiConverterBoolean.INSTANCE.Write(variant_value.Sha256Verified, stream);
+                FfiConverterString.INSTANCE.Write(variant_value.Message, stream);
+                break;
+            case EngineEvent.ClashImportVerified variant_value:
+                stream.WriteInt(10);
                 FfiConverterString.INSTANCE.Write(variant_value.ConfigId, stream);
                 FfiConverterBoolean.INSTANCE.Write(variant_value.Pulled, stream);
                 FfiConverterString.INSTANCE.Write(variant_value.Message, stream);
@@ -10825,6 +11007,51 @@ class FfiConverterTypeToastSeverity: FfiConverterRustBuffer<ToastSeverity> {
 
 
 
+
+
+internal enum UpdateDownloadStageDto: int {
+    Downloading,
+    Verifying,
+    Ready,
+    Failed,
+    Cancelled
+}
+
+class FfiConverterTypeUpdateDownloadStageDto: FfiConverterRustBuffer<UpdateDownloadStageDto> {
+    public static FfiConverterTypeUpdateDownloadStageDto INSTANCE = new FfiConverterTypeUpdateDownloadStageDto();
+
+    public override UpdateDownloadStageDto Read(BigEndianStream stream) {
+        var value = stream.ReadInt();
+        switch (value) {
+            case 1: return UpdateDownloadStageDto.Downloading;
+            case 2: return UpdateDownloadStageDto.Verifying;
+            case 3: return UpdateDownloadStageDto.Ready;
+            case 4: return UpdateDownloadStageDto.Failed;
+            case 5: return UpdateDownloadStageDto.Cancelled;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeUpdateDownloadStageDto.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(UpdateDownloadStageDto value) {
+        return 4;
+    }
+
+    public override void Write(UpdateDownloadStageDto value, BigEndianStream stream) {
+        switch (value) {
+            case UpdateDownloadStageDto.Downloading: stream.WriteInt(1); break;
+            case UpdateDownloadStageDto.Verifying: stream.WriteInt(2); break;
+            case UpdateDownloadStageDto.Ready: stream.WriteInt(3); break;
+            case UpdateDownloadStageDto.Failed: stream.WriteInt(4); break;
+            case UpdateDownloadStageDto.Cancelled: stream.WriteInt(5); break;
+            default: throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeUpdateDownloadStageDto.Write()", value));
+        }
+    }
+}
+
+
+
+
+
 internal interface EngineEventListener {
     void OnEvent(EngineEvent @event);
 }
@@ -11021,6 +11248,37 @@ class FfiConverterOptionalUInt32: FfiConverterRustBuffer<uint?> {
         } else {
             stream.WriteByte(1);
             FfiConverterUInt32.INSTANCE.Write((uint)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalUInt64: FfiConverterRustBuffer<ulong?> {
+    public static FfiConverterOptionalUInt64 INSTANCE = new FfiConverterOptionalUInt64();
+
+    public override ulong? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterUInt64.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(ulong? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterUInt64.INSTANCE.AllocationSize((ulong)value);
+        }
+    }
+
+    public override void Write(ulong? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterUInt64.INSTANCE.Write((ulong)value, stream);
         }
     }
 }

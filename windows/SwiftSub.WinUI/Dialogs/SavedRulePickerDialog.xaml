@@ -3,6 +3,7 @@
     x:Class="SwiftSub.WinUI.Dialogs.SavedRulePickerDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:SwiftSub.WinUI.Controls"
     xmlns:local="using:SwiftSub.WinUI.Dialogs"
     Title="添加规则到保存配置"
     PrimaryButtonText="添加"
@@ -19,13 +20,14 @@
         <ComboBox
             x:Name="TargetGroupCombo"
             Header="目标策略组 / 动作"
-            HorizontalAlignment="Stretch" />
+            HorizontalAlignment="Stretch"
+            SelectionChanged="TargetGroupCombo_SelectionChanged" />
 
         <Border Style="{StaticResource SwiftSegmentedBorderStyle}" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal" Spacing="2">
                 <ToggleButton x:Name="CatalogBtn" Style="{StaticResource SwiftSegmentButtonStyle}" Content="规则库多选" IsChecked="True" Click="CatalogBtn_Click" />
                 <ToggleButton x:Name="UrlBtn" Style="{StaticResource SwiftSegmentButtonStyle}" Content="自定义规则集 URL" Click="UrlBtn_Click" />
-                <ToggleButton x:Name="ManualBtn" Style="{StaticResource SwiftSegmentButtonStyle}" Content="手写单条规则" Click="ManualBtn_Click" />
+                <ToggleButton x:Name="ManualBtn" Style="{StaticResource SwiftSegmentButtonStyle}" Content="自定义规则" Click="ManualBtn_Click" />
             </StackPanel>
         </Border>
 
@@ -76,11 +78,12 @@
         </StackPanel>
 
         <StackPanel x:Name="ManualPanel" Spacing="6" Visibility="Collapsed">
-            <TextBox
-                x:Name="ManualRuleBox"
-                Header="规则行（如 DOMAIN-SUFFIX,example.com,PROXY）"
-                FontFamily="{StaticResource SwiftMonoFontFamily}"
-                PlaceholderText="DOMAIN-SUFFIX,example.org,PROXY" />
+            <controls:CustomRuleComposerControl
+                x:Name="RuleComposer"
+                GuidedInputHeight="96"
+                RawInputHeight="152"
+                InputChanged="RuleComposer_InputChanged"
+                SubmitRequested="RuleComposer_SubmitRequested" />
         </StackPanel>
 
         <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="False" IsOpen="False" Visibility="Collapsed" />

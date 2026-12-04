@@ -21,6 +21,7 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
     private readonly IClipboardService _clipboard;
     private readonly IFileDialogService _fileDialog;
     private bool _syncingLanCombo;
+    private bool _syncingUpdateMirrorCombo;
     private string _lastSavedMihomoPath = string.Empty;
 
     public AppAndUpdateSettingsView()
@@ -35,11 +36,18 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
         {
             ViewModel.LanInterfaces.CollectionChanged -= OnLanInterfacesChanged;
             ViewModel.LanInterfaces.CollectionChanged += OnLanInterfacesChanged;
+            ViewModel.UpdateReadyForInstall -= OnUpdateReadyForInstall;
+            ViewModel.UpdateReadyForInstall += OnUpdateReadyForInstall;
             ViewModel.Load();
             _lastSavedMihomoPath = ViewModel.MihomoBinaryPath;
             RebuildLanCombo();
+            SyncUpdateMirrorCombo();
         };
-        Unloaded += (_, _) => ViewModel.LanInterfaces.CollectionChanged -= OnLanInterfacesChanged;
+        Unloaded += (_, _) =>
+        {
+            ViewModel.LanInterfaces.CollectionChanged -= OnLanInterfacesChanged;
+            ViewModel.UpdateReadyForInstall -= OnUpdateReadyForInstall;
+        };
     }
 
     private void ErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
@@ -314,11 +322,105 @@ public sealed partial class AppAndUpdateSettingsView : UserControl
         }
     }
 
+    private void SyncUpdateMirrorCombo()
+    {
+        _syncingUpdateMirrorCombo = true;
+        try
+        {
+            ThemeHelper.SelectComboByTag(UpdateMirrorCombo, ViewModel.SelectedUpdateMirrorKey, fallbackToFirst: true);
+        }
+        finally
+        {
+            _syncingUpdateMirrorCombo = false;
+        }
+    }
+
+    private void UpdateMirrorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncingUpdateMirrorCombo && UpdateMirrorCombo.SelectedItem is ComboBoxItem { Tag: string key })
+        {
+            ViewModel.SelectUpdateMirrorPreset(key);
+        }
+    }
+
+    private void UpdateMirrorBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            ViewModel.SaveUpdateMirror();
+        }
+    }
+
+    private void OpenRepoReleases_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ThemeHelper.TryLaunchExternalUrl(ViewModel.RepoReleasesPageUrl))
+        {
+            ViewModel.ErrorMessage = "无法打开 GitHub Releases 页面。";
+        }
+    }
+
     private void OpenReleaseUrl_Click(object sender, RoutedEventArgs e)
     {
-        if (!ThemeHelper.TryLaunchExternalUrl(ViewModel.LatestRelease?.ReleaseUrl))
+        var url = ViewModel.LatestRelease?.ReleaseUrl ?? ViewModel.RepoReleasesPageUrl;
+        if (!ThemeHelper.TryLaunchExternalUrl(url))
         {
             ViewModel.ErrorMessage = "无法打开更新发布页面，请手动访问 GitHub Releases。";
+        }
+    }
+
+    private void OpenUpdatesDir_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = Path.Combine(ViewModel.DataDir, "updates");
+        if (!ThemeHelper.TryOpenDirectory(dir))
+        {
+            ViewModel.ErrorMessage = "无法打开更新缓存目录，请确认安装包已下载。";
+        }
+    }
+
+    private void InstallDownloadedUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        LaunchDownloadedInstaller(ViewModel.DownloadedInstallerPath);
+    }
+
+    private async void OnUpdateReadyForInstall(object? sender, string installerPath)
+    {
+        if (!IsLoaded || XamlRoot is null)
+        {
+            return;
+        }
+
+        var ver = ViewModel.LatestRelease?.LatestVersion ?? string.Empty;
+        var verifyNote = ViewModel.UpdateSha256Verified
+            ? "安装包已通过 SHA-256 完整性校验。"
+            : "安装包已下载完成。";
+        var dialog = new ContentDialog
+        {
+            Title = string.IsNullOrEmpty(ver) ? "更新已就绪" : $"新版本 v{ver} 已就绪",
+            Content = $"{verifyNote}\n点击「立即安装并重启」将安全关闭当前 SwiftSub 并启动安装程序完成原地升级。",
+            PrimaryButtonText = "立即安装并重启",
+            CloseButtonText = "稍后安装",
+            DefaultButton = ContentDialogButton.Primary,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+        };
+
+        if (await ThemeHelper.ShowDialogAsync(dialog, this) == ContentDialogResult.Primary)
+        {
+            LaunchDownloadedInstaller(installerPath);
+        }
+    }
+
+    private void LaunchDownloadedInstaller(string? installerPath)
+    {
+        if (string.IsNullOrWhiteSpace(installerPath))
+        {
+            ViewModel.ErrorMessage = "没有找到可安装的更新包，请先下载更新。";
+            return;
+        }
+
+        if (!App.Current.TryInstallDownloadedUpdateAndExit(installerPath, out var error))
+        {
+            ViewModel.ErrorMessage = error;
         }
     }
 }

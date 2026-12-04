@@ -45,6 +45,7 @@ public sealed record AppSettings(
     bool ServerLanPrivateOnly,
     string? MihomoBinaryPath,
     string UpdateRepo,
+    string UpdateMirrorUrl,
     bool BackupRestorePending);
 
 public sealed record EngineBootResult(
@@ -66,6 +67,10 @@ public sealed record ReleaseInfo(
     string LatestVersion,
     bool HasUpdate,
     string ReleaseUrl,
+    string? DownloadUrl,
+    string? AssetName,
+    ulong? AssetSize,
+    string? Sha256Url,
     string? PublishedAt,
     string Notes);
 

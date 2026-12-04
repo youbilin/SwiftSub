@@ -43,6 +43,7 @@
                         FontSize="12"
                         Foreground="{ThemeResource SwiftTextMutedBrush}"
                         Opacity="0.6"
+                        Visibility="{x:Bind h:UiFormat.Collapsed(Card.IsSystemTarget), Mode=OneWay}"
                         VerticalAlignment="Center" />
 
                     <Button
@@ -305,6 +306,7 @@
                                 MaxHeight="180"
                                 ItemsSource="{x:Bind Card.SelectedMembers, Mode=OneWay}"
                                 SelectionMode="None"
+                                CanDragItems="True"
                                 CanReorderItems="True"
                                 AllowDrop="True"
                                 DragItemsStarting="MembersListView_DragItemsStarting"
@@ -453,12 +455,12 @@
                             </ItemsRepeater>
                         </StackPanel>
 
-                        <!-- Manual Rules -->
+                        <!-- Manual / Custom Rules -->
                         <StackPanel
                             Spacing="4"
                             Visibility="{x:Bind h:UiFormat.Visible(Card.HasManualRules), Mode=OneWay}">
                             <TextBlock
-                                Text="手写规则"
+                                Text="自定义规则"
                                 FontSize="11"
                                 Foreground="{ThemeResource SwiftTextMutedBrush}" />
                             <ItemsRepeater ItemsSource="{x:Bind Card.ManualRules, Mode=OneWay}">
@@ -510,7 +512,7 @@
 
                         <TextBlock
                             Visibility="{x:Bind h:UiFormat.Collapsed(Card.HasAnyRules), Mode=OneWay}"
-                            Text="暂无分流规则，点击右上角「新增规则」添加内置规则集、链接或手写规则。"
+                            Text="暂无分流规则，点击右上角「新增规则」添加内置规则集、链接或自定义规则。"
                             FontSize="12"
                             Foreground="{ThemeResource SwiftTextMutedBrush}"
                             TextWrapping="Wrap"

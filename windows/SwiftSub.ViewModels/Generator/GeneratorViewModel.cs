@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SwiftSub.Native;
 using SwiftSub.Native.Models;
+using SwiftSub.ViewModels.Rules;
 using SwiftSub.ViewModels.Services;
 
 namespace SwiftSub.ViewModels.Generator;
@@ -1203,6 +1204,13 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
     {
         _engine.UpsertManualRule(editIndex, targetHint, line);
         RefreshWorkspace();
+        if (editIndex is null)
+        {
+            var count = CustomRuleBuilder.BuildRawRules(line, targetHint ?? string.Empty, ensureTarget: false).Count;
+            _shell.ShowToast(
+                ToastSeverity.Success,
+                count > 1 ? $"已批量添加 {count} 条自定义规则" : "已添加自定义规则");
+        }
     }
 
     public void ToggleManualRule(uint index, bool enabled)

@@ -162,8 +162,17 @@ public sealed class RustEngineClient : IEngineClient
     public void SetMihomoBinaryPath(string? path) =>
         CallEngine(e => e.SetMihomoBinaryPath(path));
 
+    public string SetUpdateMirror(string mirrorUrl) =>
+        CallEngine(e => e.SetUpdateMirror(mirrorUrl));
+
     public void CheckForUpdates() =>
         CallEngine(e => e.CheckForUpdates());
+
+    public void DownloadAppUpdate(string downloadUrl, string assetName, string? sha256Url) =>
+        CallEngine(e => e.DownloadAppUpdate(downloadUrl, assetName, sha256Url));
+
+    public void CancelAppUpdateDownload() =>
+        CallEngine(e => e.CancelAppUpdateDownload());
 
     public void ExportBackup(string destPath, string? passphrase) =>
         CallEngine(e => e.ExportBackup(destPath, passphrase));

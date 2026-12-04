@@ -16,7 +16,7 @@ use swiftsub_store::Store;
 use crate::labels::rule_set_label;
 use crate::rule_catalog;
 use crate::template::{
-    TemplateSnapshot, contextual_rule, parse_custom_rule_lines, retarget_rule_lines,
+    TemplateSnapshot, parse_custom_rule_lines, parse_manual_rule_batch, retarget_rule_lines,
     rule_set_binding_from_url,
 };
 
@@ -507,25 +507,16 @@ impl TemplateEditorSession {
         target: &str,
         raw: &str,
     ) -> Result<(), String> {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            return Err("请输入规则内容".into());
-        }
-        let line = if Rule::parse(trimmed).is_ok() {
-            trimmed.to_string()
-        } else {
-            contextual_rule(trimmed, target)
-        };
-        let rule = Rule::parse(&line).map_err(|e| format!("规则格式无效：{e}"))?;
         let targets = self.available_targets();
-        if !targets.iter().any(|t| t == &rule.target) {
-            return Err(format!("规则目标「{}」不存在或未启用", rule.target));
+        let parsed_rules = parse_manual_rule_batch(raw, Some(target), &targets)?;
+        if edit_index.is_some() && parsed_rules.len() != 1 {
+            return Err("编辑单条规则时请只保留一行规则".into());
         }
         if let Some(idx) = edit_index {
             let slot = self.manual_rules.get_mut(idx).ok_or("规则不存在")?;
-            *slot = rule;
+            *slot = parsed_rules.into_iter().next().unwrap();
         } else {
-            self.manual_rules.push(rule);
+            self.manual_rules.extend(parsed_rules);
         }
         Ok(())
     }

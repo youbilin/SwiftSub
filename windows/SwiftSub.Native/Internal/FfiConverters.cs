@@ -50,6 +50,7 @@ internal static class FfiConverters
     public static StateDomain FromDto(Gen.StateDomain d) => (StateDomain)(int)d;
     public static ToastSeverity FromDto(Gen.ToastSeverity s) => (ToastSeverity)(int)s;
     public static OpenSavedConfigRoute FromDto(Gen.OpenSavedConfigRouteDto r) => (OpenSavedConfigRoute)(int)r;
+    public static UpdateDownloadStage FromDto(Gen.UpdateDownloadStageDto s) => (UpdateDownloadStage)(int)s;
 
     // -------------------------------------------------------------------------
     // Events
@@ -69,6 +70,14 @@ internal static class FfiConverters
         Gen.EngineEvent.MihomoCheckFinished m => new EngineEvent.MihomoCheckFinished(m.Ok, m.Summary),
         Gen.EngineEvent.UpdateCheckFinished u => new EngineEvent.UpdateCheckFinished(
             u.Result is null ? null : FromDto(u.Result), u.Error),
+        Gen.EngineEvent.UpdateDownloadProgress p => new EngineEvent.UpdateDownloadProgress(
+            FromDto(p.Stage),
+            p.DownloadedBytes,
+            p.TotalBytes,
+            p.SpeedBytesPerSec,
+            p.InstallerPath,
+            p.Sha256Verified,
+            p.Message),
         Gen.EngineEvent.ClashImportVerified c => new EngineEvent.ClashImportVerified(
             c.ConfigId, c.Pulled, c.Message),
         _ => new EngineEvent.Toast(ToastSeverity.Info, ev.ToString()),
@@ -116,6 +125,7 @@ internal static class FfiConverters
             d.ServerLanPrivateOnly,
             d.MihomoBinaryPath,
             d.UpdateRepo,
+            d.UpdateMirrorUrl,
             d.BackupRestorePending);
 
     public static EngineBootResult FromDto(Gen.EngineBootResultDto d) =>
@@ -125,7 +135,17 @@ internal static class FfiConverters
         new(d.Ok, d.Content, d.IsLocalOverride, d.UpdatedAt, d.Error);
 
     public static ReleaseInfo FromDto(Gen.ReleaseInfoDto d) =>
-        new(d.CurrentVersion, d.LatestVersion, d.HasUpdate, d.ReleaseUrl, d.PublishedAt, d.Notes);
+        new(
+            d.CurrentVersion,
+            d.LatestVersion,
+            d.HasUpdate,
+            d.ReleaseUrl,
+            d.DownloadUrl,
+            d.AssetName,
+            d.AssetSize,
+            d.Sha256Url,
+            d.PublishedAt,
+            d.Notes);
 
     // -------------------------------------------------------------------------
     // Domain 1 DTOs

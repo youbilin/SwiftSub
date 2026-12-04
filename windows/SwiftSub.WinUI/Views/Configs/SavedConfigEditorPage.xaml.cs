@@ -12,6 +12,7 @@ using SwiftSub.WinUI.Controls;
 using SwiftSub.WinUI.Dialogs;
 using SwiftSub.WinUI.Helpers;
 using SwiftSub.WinUI.Shell;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace SwiftSub.WinUI.Views.Configs;
@@ -345,6 +346,7 @@ public sealed partial class SavedConfigEditorPage : Page, IShortcutHandlerPage
     {
         if (e.Items.FirstOrDefault() is SavedDocNode node)
         {
+            e.Data.RequestedOperation = DataPackageOperation.Move;
             _draggingNodeName = node.Name;
             _dragStartIndex = ViewModel.FilteredNodes.IndexOf(node);
         }

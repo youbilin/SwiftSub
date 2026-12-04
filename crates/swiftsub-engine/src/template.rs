@@ -389,6 +389,79 @@ pub fn contextual_rule(text: &str, target: &str) -> String {
     format!("{text},{target}")
 }
 
+/// Normalizes a single pasted rule line by trimming whitespace, ignoring comments/blank lines,
+/// stripping optional leading YAML list bullets (`- `), and removing matching outer quotes.
+pub fn normalize_rule_input_line(raw: &str) -> Option<String> {
+    let mut text = raw.trim();
+    if text.is_empty() || text.starts_with('#') || text.starts_with("//") {
+        return None;
+    }
+    if let Some(rest) = text.strip_prefix("- ").or_else(|| text.strip_prefix("-\t")) {
+        text = rest.trim();
+    }
+    if text.len() >= 2
+        && ((text.starts_with('\'') && text.ends_with('\''))
+            || (text.starts_with('"') && text.ends_with('"')))
+    {
+        text = text[1..text.len() - 1].trim();
+    }
+    if text.is_empty() || text.starts_with('#') || text.starts_with("//") {
+        return None;
+    }
+    Some(text.to_string())
+}
+
+/// Parses and validates one or more manual/custom rule lines atomically.
+/// Supports omitted target auto-binding via `target_hint`, `no-resolve`/`src` flags,
+/// YAML list bullets (`- `), and quoted lines.
+pub fn parse_manual_rule_batch(
+    raw_text: &str,
+    target_hint: Option<&str>,
+    active_targets: &[String],
+) -> Result<Vec<Rule>, String> {
+    let candidates: Vec<(usize, String)> = raw_text
+        .lines()
+        .enumerate()
+        .filter_map(|(idx, line)| normalize_rule_input_line(line).map(|cleaned| (idx + 1, cleaned)))
+        .collect();
+    if candidates.is_empty() {
+        return Err("请输入规则内容".into());
+    }
+    let multi = candidates.len() > 1;
+    let mut rules = Vec::with_capacity(candidates.len());
+    for (line_no, cleaned) in candidates {
+        let prefix = |msg: String| {
+            if multi {
+                format!("第 {line_no} 行{msg}")
+            } else {
+                msg
+            }
+        };
+        let rule = match Rule::parse(&cleaned) {
+            Ok(parsed)
+                if !matches!(parsed.target.as_str(), "no-resolve" | "src")
+                    && (Rule::parse_body(&cleaned).is_err()
+                        || active_targets.iter().any(|t| t == &parsed.target)) =>
+            {
+                parsed
+            }
+            _ => {
+                if let Some(target) = target_hint {
+                    let expanded = contextual_rule(&cleaned, target);
+                    Rule::parse(&expanded).map_err(|e| prefix(format!("规则格式无效：{e}")))?
+                } else {
+                    Rule::parse(&cleaned).map_err(|e| prefix(format!("规则格式无效：{e}")))?
+                }
+            }
+        };
+        if !active_targets.iter().any(|t| t == &rule.target) {
+            return Err(prefix(format!("规则目标「{}」不存在或未启用", rule.target)));
+        }
+        rules.push(rule);
+    }
+    Ok(rules)
+}
+
 pub fn retarget_rule_lines(lines: &mut [String], old: &str, new: &str) {
     for line in lines {
         if let Ok(mut rule) = Rule::parse(line)
@@ -1007,5 +1080,49 @@ mod tests {
         let members = &snapshot.policy_groups[0].members;
         assert!(!members.contains(&"节点选择".to_string()));
         assert_eq!(members, &vec!["自动选择".to_string(), "DIRECT".to_string()]);
+    }
+
+    #[test]
+    fn parse_manual_rule_batch_handles_multiline_yaml_bullets_options_and_errors() {
+        let targets = vec![
+            "DIRECT".to_string(),
+            "REJECT".to_string(),
+            "AI 服务".to_string(),
+            "节点选择".to_string(),
+        ];
+        let input = "\
+            # comment line\n\
+            - DOMAIN-SUFFIX,openai.com\n\
+            - 'DOMAIN,api.anthropic.com,AI 服务'\n\
+            \"IP-CIDR,192.0.2.0/24,no-resolve\"\n\
+            IP-CIDR,198.51.100.0/24,DIRECT,src,no-resolve\n\
+            // another comment\n\
+            \n\
+            DOMAIN-KEYWORD,claude\n";
+        let rules = parse_manual_rule_batch(input, Some("AI 服务"), &targets).unwrap();
+        let lines: Vec<String> = rules.iter().map(Rule::to_line).collect();
+        assert_eq!(
+            lines,
+            vec![
+                "DOMAIN-SUFFIX,openai.com,AI 服务",
+                "DOMAIN,api.anthropic.com,AI 服务",
+                "IP-CIDR,192.0.2.0/24,AI 服务,no-resolve",
+                "IP-CIDR,198.51.100.0/24,DIRECT,src,no-resolve",
+                "DOMAIN-KEYWORD,claude,AI 服务",
+            ]
+        );
+
+        let err = parse_manual_rule_batch(
+            "DOMAIN-SUFFIX,ok.com\nDOMAIN-SUFFIX,bad.com,不存在的组",
+            Some("AI 服务"),
+            &targets,
+        )
+        .unwrap_err();
+        assert!(err.contains("第 2 行"), "{err}");
+        assert!(err.contains("不存在的组"), "{err}");
+
+        assert!(
+            parse_manual_rule_batch("  \n# only comments\n", Some("AI 服务"), &targets).is_err()
+        );
     }
 }

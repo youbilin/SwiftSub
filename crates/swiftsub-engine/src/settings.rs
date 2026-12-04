@@ -99,6 +99,7 @@ pub struct AppSettings {
     pub server_lan_private_only: bool,
     pub mihomo_binary_path: Option<PathBuf>,
     pub update_repo: String,
+    pub update_mirror_url: String,
     pub backup_restore_pending: bool,
 }
 
@@ -160,6 +161,12 @@ impl AppSettings {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| Self::DEFAULT_UPDATE_REPO.to_string());
+        let update_mirror_url = store
+            .get_setting("update_mirror_url")
+            .ok()
+            .flatten()
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
         let backup_restore_pending = data_dir.join("restore-pending.db").exists();
 
         Self {
@@ -175,6 +182,7 @@ impl AppSettings {
             server_lan_private_only,
             mihomo_binary_path,
             update_repo,
+            update_mirror_url,
             backup_restore_pending,
         }
     }
@@ -193,6 +201,23 @@ impl AppSettings {
             ..FetchOptions::default()
         }
     }
+}
+
+/// Validates an optional GitHub update mirror prefix URL (empty means official GitHub).
+pub fn validate_update_mirror_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    if trimmed.chars().any(char::is_whitespace) {
+        return Err("更新镜像地址不能包含空格".into());
+    }
+    let probe = trimmed.replace("{url}", "https://github.com/example/repo");
+    let parsed = url::Url::parse(&probe).map_err(|_| "更新镜像地址格式无效")?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err("更新镜像地址必须是有效的 http:// 或 https:// 地址".into());
+    }
+    Ok(trimmed.to_string())
 }
 
 /// Global generation defaults persisted under `settings.generation_defaults`.

@@ -9,6 +9,7 @@ using SwiftSub.WinUI.Controls;
 using SwiftSub.WinUI.Dialogs;
 using SwiftSub.WinUI.Helpers;
 using SwiftSub.WinUI.Shell;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace SwiftSub.WinUI.Views.Generator;
@@ -24,6 +25,7 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
     private double _dragStartWidth;
     private string? _draggingGroupId;
     private int _dragGroupStartIndex = -1;
+    private int _dragGroupRawStartIndex = -1;
 
     public GeneratorPage()
     {
@@ -419,14 +421,16 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
             return;
         }
 
-        if (card.IsExpanded)
+        if (card.IsExpanded || card.IsSystemTarget)
         {
             e.Cancel = true;
             return;
         }
 
+        e.Data.RequestedOperation = DataPackageOperation.Move;
         _draggingGroupId = card.Id;
-        _dragGroupStartIndex = ViewModel.PolicyGroups.IndexOf(card);
+        _dragGroupRawStartIndex = ViewModel.PolicyGroups.IndexOf(card);
+        _dragGroupStartIndex = IndexInReorderableGroups(card.Id);
     }
 
     private void PolicyGroupsListView_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
@@ -438,23 +442,61 @@ public sealed partial class GeneratorPage : Page, IShortcutHandlerPage
 
         var fromId = _draggingGroupId;
         var oldIndex = _dragGroupStartIndex;
+        var rawOldIndex = _dragGroupRawStartIndex;
         _draggingGroupId = null;
         _dragGroupStartIndex = -1;
+        _dragGroupRawStartIndex = -1;
 
+        var reorderable = ViewModel.PolicyGroups.Where(g => !g.IsSystemTarget).ToList();
         var newIndex = -1;
-        for (int i = 0; i < ViewModel.PolicyGroups.Count; i++)
+        for (int i = 0; i < reorderable.Count; i++)
         {
-            if (ViewModel.PolicyGroups[i].Id == fromId)
+            if (reorderable[i].Id == fromId)
             {
                 newIndex = i;
                 break;
             }
         }
 
-        var target = ThemeHelper.ResolveReorderTarget(ViewModel.PolicyGroups, oldIndex, newIndex);
+        var rawNewIndex = -1;
+        for (int i = 0; i < ViewModel.PolicyGroups.Count; i++)
+        {
+            if (ViewModel.PolicyGroups[i].Id == fromId)
+            {
+                rawNewIndex = i;
+                break;
+            }
+        }
+
+        var target = ThemeHelper.ResolveReorderTarget(reorderable, oldIndex, newIndex);
         if (!string.IsNullOrWhiteSpace(target?.Id))
         {
             ViewModel.ReorderPolicyGroup(fromId, target.Id);
         }
+        else if (rawNewIndex >= 0 && rawNewIndex != rawOldIndex)
+        {
+            ViewModel.RefreshWorkspace();
+        }
+    }
+
+    private int IndexInReorderableGroups(string groupId)
+    {
+        var idx = 0;
+        foreach (var group in ViewModel.PolicyGroups)
+        {
+            if (group.IsSystemTarget)
+            {
+                continue;
+            }
+
+            if (string.Equals(group.Id, groupId, StringComparison.Ordinal))
+            {
+                return idx;
+            }
+
+            idx++;
+        }
+
+        return -1;
     }
 }

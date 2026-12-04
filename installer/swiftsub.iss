@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.2"
+  #define MyAppVersion "2.0.3"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\dist\publish\win-x64"
@@ -58,6 +58,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\swiftsub.exe"; Description: "{cm:LaunchProgram,SwiftSub}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\swiftsub.exe"; Flags: nowait postinstall skipifnotsilent
 
 [Code]
 procedure StopRunningSwiftSub();

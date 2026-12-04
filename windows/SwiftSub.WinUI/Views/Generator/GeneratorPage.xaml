@@ -354,6 +354,7 @@
                                     x:Name="PolicyGroupsListView"
                                     ItemsSource="{x:Bind ViewModel.PolicyGroups, Mode=OneWay}"
                                     SelectionMode="None"
+                                    CanDragItems="True"
                                     CanReorderItems="True"
                                     AllowDrop="True"
                                     ScrollViewer.VerticalScrollMode="Disabled"

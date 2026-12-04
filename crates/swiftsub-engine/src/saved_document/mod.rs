@@ -1227,20 +1227,36 @@ impl SavedDocument {
         Ok(())
     }
     pub fn add_rule(&mut self, line: &str) -> Result<(), String> {
-        let line = line.trim();
-        if rule_target(line).is_none() {
+        let candidates: Vec<(usize, String)> = line
+            .lines()
+            .enumerate()
+            .filter_map(|(idx, raw)| {
+                crate::template::normalize_rule_input_line(raw).map(|cleaned| (idx + 1, cleaned))
+            })
+            .collect();
+        if candidates.is_empty() {
             return Err("请输入包含目标策略的完整规则".into());
         }
+        let multi = candidates.len() > 1;
         let mut rules = self.rules();
-        if matches!(rule_parts(line).first(), Some(&"MATCH" | &"FINAL")) {
-            rules.retain(|r| !matches!(rule_parts(r).first(), Some(&"MATCH" | &"FINAL")));
-            rules.push(line.into());
-        } else {
-            let pos = rules
-                .iter()
-                .position(|r| matches!(rule_parts(r).first(), Some(&"MATCH" | &"FINAL")))
-                .unwrap_or(rules.len());
-            rules.insert(pos, line.into());
+        for (line_no, cleaned) in candidates {
+            if rule_target(&cleaned).is_none() {
+                return Err(if multi {
+                    format!("第 {line_no} 行请输入包含目标策略的完整规则：{cleaned}")
+                } else {
+                    "请输入包含目标策略的完整规则".into()
+                });
+            }
+            if matches!(rule_parts(&cleaned).first(), Some(&"MATCH" | &"FINAL")) {
+                rules.retain(|r| !matches!(rule_parts(r).first(), Some(&"MATCH" | &"FINAL")));
+                rules.push(cleaned);
+            } else {
+                let pos = rules
+                    .iter()
+                    .position(|r| matches!(rule_parts(r).first(), Some(&"MATCH" | &"FINAL")))
+                    .unwrap_or(rules.len());
+                rules.insert(pos, cleaned);
+            }
         }
         self.set_rules(rules);
         Ok(())

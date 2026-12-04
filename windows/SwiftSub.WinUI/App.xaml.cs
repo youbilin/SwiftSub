@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -150,5 +152,79 @@ public partial class App : Application
         {
             mainWindow.Activate();
         }
+    }
+
+    /// <summary>
+    /// Validates a downloaded update package inside <c>&lt;dataDir&gt;\updates\</c>,
+    /// flushes state, launches the installer, and cleanly exits the current SwiftSub instance.
+    /// </summary>
+    public bool TryInstallDownloadedUpdateAndExit(string installerPath, out string errorMessage)
+    {
+        errorMessage = string.Empty;
+        if (string.IsNullOrWhiteSpace(installerPath) || !File.Exists(installerPath))
+        {
+            errorMessage = "找不到已下载的更新安装包，请重新下载。";
+            return false;
+        }
+
+        var updatesRoot = Path.GetFullPath(Path.Combine(_dataDir, "updates"))
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var fullInstaller = Path.GetFullPath(installerPath);
+        if (!fullInstaller.StartsWith(updatesRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            errorMessage = "安装包路径不在受信任的更新缓存目录内。";
+            return false;
+        }
+
+        var ext = Path.GetExtension(fullInstaller);
+        if (!string.Equals(ext, ".exe", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(ext, ".msi", StringComparison.OrdinalIgnoreCase))
+        {
+            errorMessage = "该更新包不是可直接运行的安装程序，请打开目录手动解压更新。";
+            return false;
+        }
+
+        try
+        {
+            // Flush SQLite drafts first while keeping the engine running in case Process.Start is cancelled.
+            var engine = Services.GetRequiredService<IEngineClient>();
+            if (engine.IsStarted)
+            {
+                engine.PrepareClose();
+            }
+
+            var isInstalledBuild = File.Exists(Path.Combine(AppContext.BaseDirectory, ".installed"));
+            ProcessStartInfo startInfo;
+            if (string.Equals(ext, ".msi", StringComparison.OrdinalIgnoreCase))
+            {
+                startInfo = new ProcessStartInfo("msiexec.exe", $"/i \"{fullInstaller}\"")
+                {
+                    UseShellExecute = true,
+                };
+            }
+            else
+            {
+                var args = isInstalledBuild
+                    ? "/SP- /SILENT /NORESTART /CLOSEAPPLICATIONS"
+                    : "/SP-";
+                startInfo = new ProcessStartInfo(fullInstaller, args)
+                {
+                    UseShellExecute = true,
+                };
+            }
+
+            Process.Start(startInfo);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        {
+            errorMessage = $"无法启动更新安装程序：{ex.Message}";
+            return false;
+        }
+
+        _wakeupTimer?.Stop();
+        _singleInstanceGuard.Dispose();
+        MainWindow?.RequestExplicitExit();
+        return true;
     }
 }

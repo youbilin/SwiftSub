@@ -6,7 +6,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "2.0.2",
+    [string]$Version = "2.0.3",
     [ValidateSet("x64", "arm64")]
     [string]$Arch = "x64",
     [switch]$SkipInstaller
