@@ -36,6 +36,7 @@ public sealed partial class MainWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _toastTimer;
     private TrayIconController? _trayController;
     private bool _forceExit;
+    private bool _exiting;
     private bool _isPointerOverToast;
 
     public MainWindow(
@@ -88,11 +89,12 @@ public sealed partial class MainWindow : Window
     {
         _trayController = new TrayIconController(TrayIcon);
         _trayController.Initialize(
+            DispatcherQueue,
             startMinimized,
-            TrayOpen_Click,
-            TrayCopyCurrentUrl_Click,
-            TrayRefreshAll_Click,
-            TrayExit_Click);
+            RestoreAndActivate,
+            TrayCopyCurrentUrl,
+            TrayRefreshAll,
+            RequestExplicitExit);
     }
 
     public void NavigateToInitialTab()
@@ -108,6 +110,17 @@ public sealed partial class MainWindow : Window
 
     public void RestoreAndActivate()
     {
+        if (!DispatcherQueue.HasThreadAccess)
+        {
+            DispatcherQueue.TryEnqueue(RestoreAndActivate);
+            return;
+        }
+
+        if (_exiting)
+        {
+            return;
+        }
+
         this.Show(disableEfficiencyMode: true);
         TrayVisibilityChanged?.Invoke(this, false);
         if (AppWindow.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Minimized)
@@ -120,10 +133,34 @@ public sealed partial class MainWindow : Window
 
     public void RequestExplicitExit()
     {
+        if (!DispatcherQueue.HasThreadAccess)
+        {
+            DispatcherQueue.TryEnqueue(RequestExplicitExit);
+            return;
+        }
+
+        if (_exiting)
+        {
+            return;
+        }
+
+        _exiting = true;
         _forceExit = true;
         _trayController?.Dispose();
         _trayController = null;
-        Close();
+
+        // Flush SQLite drafts & shut down Rust engine before exiting the WinUI message pump,
+        // ensuring complete process exit even when the window was hidden to tray in Efficiency Mode.
+        App.Current.ShutdownServicesOnce();
+        try
+        {
+            Close();
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+        }
+
+        Application.Current.Exit();
     }
 
     private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -134,16 +171,14 @@ public sealed partial class MainWindow : Window
         }
 
         var closeToTray = _engine.IsStarted && _engine.GetAppSettings().CloseToTray;
-        if (closeToTray)
+        if (closeToTray && _trayController is { IsCreated: true })
         {
             args.Cancel = true;
             HideToTrayWithEfficiencyMode();
         }
     }
 
-    private void TrayOpen_Click(object sender, RoutedEventArgs e) => RestoreAndActivate();
-
-    private void TrayCopyCurrentUrl_Click(object sender, RoutedEventArgs e)
+    private void TrayCopyCurrentUrl()
     {
         _generator.RefreshWorkspace();
         if (_generator.HasLocalUrl)
@@ -157,15 +192,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void TrayRefreshAll_Click(object sender, RoutedEventArgs e)
+    private void TrayRefreshAll()
     {
         if (_engine.IsStarted)
         {
             _generator.RefreshAllSubscriptions();
         }
     }
-
-    private void TrayExit_Click(object sender, RoutedEventArgs e) => RequestExplicitExit();
 
     private void OnShellViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

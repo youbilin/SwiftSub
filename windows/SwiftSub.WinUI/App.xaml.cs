@@ -30,6 +30,7 @@ public partial class App : Application
     private readonly WinUiFileDialogService _fileDialogService;
     private readonly WinUiThemeService _themeService;
     private DispatcherQueueTimer? _wakeupTimer;
+    private bool _servicesShutDown;
 
     public App(
         IEngineClient engineClient,
@@ -112,17 +113,7 @@ public partial class App : Application
         mainWindow.InitializeTrayIcon(_launchOptions.StartMinimized);
         mainWindow.NavigateToInitialTab();
 
-        mainWindow.Closed += (_, _) =>
-        {
-            _wakeupTimer?.Stop();
-            Services.GetRequiredService<AppAndUpdateSettingsViewModel>().Dispose();
-            Services.GetRequiredService<RuleSourcesSettingsViewModel>().Dispose();
-            Services.GetRequiredService<TemplatesViewModel>().Dispose();
-            Services.GetRequiredService<SavedConfigEditorViewModel>().Dispose();
-            Services.GetRequiredService<ConfigsLibraryViewModel>().Dispose();
-            generatorVm.Dispose();
-            shellVm.PrepareCloseAndShutdown();
-        };
+        mainWindow.Closed += (_, _) => ShutdownServicesOnce();
 
         // Poll native Windows wakeup event to restore/activate window when a 2nd process launches.
         // Relax interval while hidden in tray so Efficiency Mode sleeps longer with fewer CPU wakeups.
@@ -130,7 +121,7 @@ public partial class App : Application
         _wakeupTimer.Interval = TimeSpan.FromMilliseconds(_launchOptions.StartMinimized ? 750 : 250);
         _wakeupTimer.Tick += (_, _) =>
         {
-            if (_singleInstanceGuard.PollWakeup())
+            if (!_servicesShutDown && _singleInstanceGuard.PollWakeup())
             {
                 mainWindow.RestoreAndActivate();
             }
@@ -152,6 +143,29 @@ public partial class App : Application
         {
             mainWindow.Activate();
         }
+    }
+
+    /// <summary>
+    /// Idempotently stops timers, disposes ViewModels, flushes drafts, and shuts down the Rust engine
+    /// so explicit tray exit and normal window close always clean up cleanly without double-shutdown.
+    /// </summary>
+    public void ShutdownServicesOnce()
+    {
+        if (_servicesShutDown)
+        {
+            return;
+        }
+
+        _servicesShutDown = true;
+        _wakeupTimer?.Stop();
+        Services.GetRequiredService<AppAndUpdateSettingsViewModel>().Dispose();
+        Services.GetRequiredService<RuleSourcesSettingsViewModel>().Dispose();
+        Services.GetRequiredService<TemplatesViewModel>().Dispose();
+        Services.GetRequiredService<SavedConfigEditorViewModel>().Dispose();
+        Services.GetRequiredService<ConfigsLibraryViewModel>().Dispose();
+        Services.GetRequiredService<GeneratorViewModel>().Dispose();
+        Services.GetRequiredService<MainShellViewModel>().PrepareCloseAndShutdown();
+        _singleInstanceGuard.Dispose();
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
+using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
-using Microsoft.UI.Xaml;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 
 namespace SwiftSub.WinUI.Services;
@@ -22,31 +23,61 @@ internal sealed class TrayIconController : IDisposable
     }
 
     public void Initialize(
+        DispatcherQueue dispatcherQueue,
         bool startMinimized,
-        RoutedEventHandler onOpen,
-        RoutedEventHandler onCopyUrl,
-        RoutedEventHandler onRefreshAll,
-        RoutedEventHandler onExit)
+        Action onOpen,
+        Action onCopyUrl,
+        Action onRefreshAll,
+        Action onExit)
     {
+        ArgumentNullException.ThrowIfNull(dispatcherQueue);
+        ArgumentNullException.ThrowIfNull(onOpen);
+        ArgumentNullException.ThrowIfNull(onCopyUrl);
+        ArgumentNullException.ThrowIfNull(onRefreshAll);
+        ArgumentNullException.ThrowIfNull(onExit);
+
+        // H.NotifyIcon ContextMenuMode=PopupMenu converts MenuFlyout into a native Win32 menu
+        // and dispatches MenuFlyoutItem.Command (NOT the WinUI MenuFlyoutItem.Click event).
+        // Enqueue onto DispatcherQueue so callbacks run on the UI thread AFTER TrackPopupMenuEx returns.
+        RelayCommand MakeMenuCommand(Action action) => new(() =>
+        {
+            if (!dispatcherQueue.TryEnqueue(() => action()))
+            {
+                action();
+            }
+        });
+
         var menu = new MenuFlyout();
 
-        var openItem = new MenuFlyoutItem { Text = "打开 SwiftSub", Icon = new FontIcon { Glyph = "\uE8A7" } };
-        openItem.Click += onOpen;
-        menu.Items.Add(openItem);
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = "打开 SwiftSub",
+            Icon = new FontIcon { Glyph = "\xE8A7" },
+            Command = MakeMenuCommand(onOpen),
+        });
 
-        var copyItem = new MenuFlyoutItem { Text = "复制当前订阅链接", Icon = new FontIcon { Glyph = "\uE71B" } };
-        copyItem.Click += onCopyUrl;
-        menu.Items.Add(copyItem);
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = "复制当前订阅链接",
+            Icon = new FontIcon { Glyph = "\xE71B" },
+            Command = MakeMenuCommand(onCopyUrl),
+        });
 
-        var refreshItem = new MenuFlyoutItem { Text = "刷新全部订阅", Icon = new FontIcon { Glyph = "\uE72C" } };
-        refreshItem.Click += onRefreshAll;
-        menu.Items.Add(refreshItem);
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = "刷新全部订阅",
+            Icon = new FontIcon { Glyph = "\xE72C" },
+            Command = MakeMenuCommand(onRefreshAll),
+        });
 
         menu.Items.Add(new MenuFlyoutSeparator());
 
-        var exitItem = new MenuFlyoutItem { Text = "退出 SwiftSub", Icon = new FontIcon { Glyph = "\uE7E8" } };
-        exitItem.Click += onExit;
-        menu.Items.Add(exitItem);
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = "退出 SwiftSub",
+            Icon = new FontIcon { Glyph = "\xE7E8" },
+            Command = MakeMenuCommand(onExit),
+        });
 
         _trayIcon.ContextFlyout = menu;
 
