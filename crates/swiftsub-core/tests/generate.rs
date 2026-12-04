@@ -1200,16 +1200,27 @@ fn service_and_final_groups_include_all_nodes_by_default_while_direct_and_reject
     assert!(!cn.proxies.contains(&first_node));
     assert_eq!(cn.proxies[0], "DIRECT");
     assert!(cn.proxies.contains(&"REJECT".to_string()));
-    for service_name in ["节点选择", "AI 服务", "谷歌服务", "全球代理", "漏网之鱼"] {
+    for service_name in ["节点选择", "AI 服务", "谷歌服务", "全球代理", "漏网之鱼"]
+    {
         let group = profile
             .groups
             .iter()
             .find(|g| g.name == service_name)
             .unwrap();
-        assert!(group.proxies.contains(&"DIRECT".to_string()), "{service_name}");
-        assert!(group.proxies.contains(&"REJECT".to_string()), "{service_name}");
+        assert!(
+            group.proxies.contains(&"DIRECT".to_string()),
+            "{service_name}"
+        );
+        assert!(
+            group.proxies.contains(&"REJECT".to_string()),
+            "{service_name}"
+        );
     }
-    let auto = profile.groups.iter().find(|g| g.name == "自动选择").unwrap();
+    let auto = profile
+        .groups
+        .iter()
+        .find(|g| g.name == "自动选择")
+        .unwrap();
     assert!(!auto.proxies.contains(&"DIRECT".to_string()));
     assert!(!auto.proxies.contains(&"REJECT".to_string()));
 }

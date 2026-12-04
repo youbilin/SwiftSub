@@ -774,7 +774,10 @@ impl WorkspaceSession {
         }
         catalog::MODULES
             .iter()
-            .find(|m| !matches!(m.kind, catalog::ModuleKind::Region(_)) && (m.id == lookup || m.name == lookup))
+            .find(|m| {
+                !matches!(m.kind, catalog::ModuleKind::Region(_))
+                    && (m.id == lookup || m.name == lookup)
+            })
             .map(|module| self.default_builtin_spec(module))
     }
 
@@ -866,8 +869,7 @@ impl WorkspaceSession {
     }
 
     fn is_node_or_chain_name(&self, name: &str) -> bool {
-        self.nodes.iter().any(|n| n.name() == name)
-            || self.chains.iter().any(|c| c.name == name)
+        self.nodes.iter().any(|n| n.name() == name) || self.chains.iter().any(|c| c.name == name)
     }
 
     fn would_create_group_cycle(&self, group_name: &str, candidate: &str) -> bool {
@@ -1367,10 +1369,10 @@ impl WorkspaceSession {
         }) {
             return Ok(idx);
         }
-        if let Some(module) = catalog::MODULES
-            .iter()
-            .find(|m| !matches!(m.kind, catalog::ModuleKind::Region(_)) && (m.id == lookup || m.name == lookup))
-        {
+        if let Some(module) = catalog::MODULES.iter().find(|m| {
+            !matches!(m.kind, catalog::ModuleKind::Region(_))
+                && (m.id == lookup || m.name == lookup)
+        }) {
             let spec = self.default_builtin_spec(module);
             self.policy_groups.push(spec);
             return Ok(self.policy_groups.len() - 1);
@@ -1557,7 +1559,9 @@ impl WorkspaceSession {
             return Err("策略组不能引用自身".into());
         }
         if included && self.would_create_group_cycle(&group_name, member) {
-            return Err(format!("不能添加「{member}」：会与「{group_name}」形成循环引用"));
+            return Err(format!(
+                "不能添加「{member}」：会与「{group_name}」形成循环引用"
+            ));
         }
         let is_node_or_chain = self.is_node_or_chain_name(member);
         let group = &mut self.policy_groups[idx];
@@ -1598,7 +1602,9 @@ impl WorkspaceSession {
         let cycle_blocked: HashSet<&str> = if included {
             members
                 .iter()
-                .filter(|m| m.as_str() == group_name || self.would_create_group_cycle(&group_name, m))
+                .filter(|m| {
+                    m.as_str() == group_name || self.would_create_group_cycle(&group_name, m)
+                })
                 .map(String::as_str)
                 .collect()
         } else {

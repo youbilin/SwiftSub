@@ -453,12 +453,7 @@ pub fn generate_profile(nodes: &[Node], options: &GenerateOptions) -> Result<Gen
         &mut used_group_names,
         &mut warnings,
     )?);
-    let chain_proxies = build_chains(
-        &nodes,
-        options,
-        &used_group_names,
-        &mut used_proxy_names,
-    )?;
+    let chain_proxies = build_chains(&nodes, options, &used_group_names, &mut used_proxy_names)?;
     if let Some(final_group) = final_group {
         groups.push(final_group);
     }
@@ -841,7 +836,12 @@ pub fn resolve_policy_group_members(
 ) -> Vec<String> {
     let excluded: HashSet<&str> = spec.excluded_members.iter().map(String::as_str).collect();
     let mut seen: HashSet<&str> = HashSet::with_capacity(
-        spec.members.len() + if spec.include_all_nodes { ordered_nodes.len() } else { 0 },
+        spec.members.len()
+            + if spec.include_all_nodes {
+                ordered_nodes.len()
+            } else {
+                0
+            },
     );
     let mut group_refs: Vec<&str> = Vec::new();
     let mut node_refs: Vec<(usize, &str)> = Vec::new();
@@ -851,10 +851,7 @@ pub fn resolve_policy_group_members(
 
     for member in &spec.members {
         let member = member.as_str();
-        if spec.include_all_nodes
-            && node_ranks.contains_key(member)
-            && excluded.contains(member)
-        {
+        if spec.include_all_nodes && node_ranks.contains_key(member) && excluded.contains(member) {
             continue;
         }
         if !seen.insert(member) {

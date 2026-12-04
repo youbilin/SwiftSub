@@ -3200,10 +3200,34 @@ trojan://p4@sg.example.org:443#SG-01"
             .unwrap();
 
         let nodes = engine.get_nodes_snapshot(None);
-        let hk_key = nodes.items.iter().find(|n| n.name == "HK-01").unwrap().key.clone();
-        let jp_key = nodes.items.iter().find(|n| n.name == "JP-01").unwrap().key.clone();
-        let landing_key = nodes.items.iter().find(|n| n.name == "US-Landing").unwrap().key.clone();
-        let sg_key = nodes.items.iter().find(|n| n.name == "SG-01").unwrap().key.clone();
+        let hk_key = nodes
+            .items
+            .iter()
+            .find(|n| n.name == "HK-01")
+            .unwrap()
+            .key
+            .clone();
+        let jp_key = nodes
+            .items
+            .iter()
+            .find(|n| n.name == "JP-01")
+            .unwrap()
+            .key
+            .clone();
+        let landing_key = nodes
+            .items
+            .iter()
+            .find(|n| n.name == "US-Landing")
+            .unwrap()
+            .key
+            .clone();
+        let sg_key = nodes
+            .items
+            .iter()
+            .find(|n| n.name == "SG-01")
+            .unwrap()
+            .key
+            .clone();
 
         // Create a chained proxy (HK-01 -> US-Landing)
         engine
@@ -3256,10 +3280,26 @@ trojan://p4@sg.example.org:443#SG-01"
                 .iter()
                 .any(|c| c.name == "US-Landing" && !c.included)
         );
-        assert!(!after_exclude.selected_members.contains(&"US-Landing".to_string()));
-        assert!(after_exclude.selected_members.contains(&"DIRECT".to_string()));
-        assert!(after_exclude.selected_members.contains(&"REJECT".to_string()));
-        assert!(after_exclude.selected_members.contains(&"自动选择".to_string()));
+        assert!(
+            !after_exclude
+                .selected_members
+                .contains(&"US-Landing".to_string())
+        );
+        assert!(
+            after_exclude
+                .selected_members
+                .contains(&"DIRECT".to_string())
+        );
+        assert!(
+            after_exclude
+                .selected_members
+                .contains(&"REJECT".to_string())
+        );
+        assert!(
+            after_exclude
+                .selected_members
+                .contains(&"自动选择".to_string())
+        );
 
         // Adding a new node automatically includes it while US-Landing remains excluded
         engine
@@ -3271,8 +3311,16 @@ trojan://p4@sg.example.org:443#SG-01"
         let after_new_node = engine
             .get_policy_group_detail("builtin:节点选择".into(), None)
             .unwrap();
-        assert!(after_new_node.selected_members.contains(&"TW-01".to_string()));
-        assert!(!after_new_node.selected_members.contains(&"US-Landing".to_string()));
+        assert!(
+            after_new_node
+                .selected_members
+                .contains(&"TW-01".to_string())
+        );
+        assert!(
+            !after_new_node
+                .selected_members
+                .contains(&"US-Landing".to_string())
+        );
 
         // Reorder left sidebar: move chain to top, SG-01 before JP-01
         engine
@@ -3302,8 +3350,16 @@ trojan://p4@sg.example.org:443#SG-01"
             .unwrap();
         let custom_detail = engine.get_policy_group_detail(custom_id, None).unwrap();
         assert!(custom_detail.summary.include_all_nodes);
-        assert!(custom_detail.selected_members.contains(&"DIRECT".to_string()));
-        assert!(custom_detail.selected_members.contains(&"REJECT".to_string()));
+        assert!(
+            custom_detail
+                .selected_members
+                .contains(&"DIRECT".to_string())
+        );
+        assert!(
+            custom_detail
+                .selected_members
+                .contains(&"REJECT".to_string())
+        );
         assert_eq!(custom_detail.selected_members[0], "美落地链");
 
         // Cycle protection: 节点选择 cannot include AI 服务 (which references 节点选择)
@@ -3339,7 +3395,16 @@ trojan://p4@sg.example.org:443#SG-01"
             .collect();
         assert_eq!(
             select_members,
-            vec!["自动选择", "美落地链", "HK-01", "SG-01", "JP-01", "TW-01", "DIRECT", "REJECT"]
+            vec![
+                "自动选择",
+                "美落地链",
+                "HK-01",
+                "SG-01",
+                "JP-01",
+                "TW-01",
+                "DIRECT",
+                "REJECT"
+            ]
         );
 
         // Renaming excluded landing node preserves exclusion
@@ -3354,7 +3419,11 @@ trojan://p4@sg.example.org:443#SG-01"
         let after_rename = engine
             .get_policy_group_detail("builtin:节点选择".into(), None)
             .unwrap();
-        assert!(!after_rename.selected_members.contains(&"US-Exit".to_string()));
+        assert!(
+            !after_rename
+                .selected_members
+                .contains(&"US-Exit".to_string())
+        );
 
         // Restoring include_all_nodes clears exclusions
         engine
@@ -3363,7 +3432,11 @@ trojan://p4@sg.example.org:443#SG-01"
         let after_restore = engine
             .get_policy_group_detail("builtin:节点选择".into(), None)
             .unwrap();
-        assert!(after_restore.selected_members.contains(&"US-Exit".to_string()));
+        assert!(
+            after_restore
+                .selected_members
+                .contains(&"US-Exit".to_string())
+        );
 
         engine.prepare_close().unwrap();
         engine.shutdown();
