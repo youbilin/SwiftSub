@@ -318,10 +318,16 @@ impl TemplateEditorSession {
         {
             return Err(format!("策略组「{name}」已存在或与系统名称冲突"));
         }
+        let default_members = if kind == GroupKind::Select {
+            vec!["DIRECT".into(), "REJECT".into()]
+        } else {
+            Vec::new()
+        };
         self.policy_groups.push(PolicyGroupSpec {
             id: format!("custom-{}", uuid::Uuid::new_v4().simple()),
             name: name.clone(),
             kind,
+            members: default_members,
             include_all_nodes: true,
             ..Default::default()
         });

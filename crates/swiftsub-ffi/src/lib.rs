@@ -867,6 +867,7 @@ impl SwiftSubEngine {
                 swiftsub_engine::template::parse_custom_rule_lines(&ws.raw_custom_rules)
                     .unwrap_or_default();
 
+            let member_counts = ws.member_count_index();
             let mut groups = Vec::new();
             for item in ws.group_items() {
                 let rs_count = rule_choices
@@ -901,27 +902,22 @@ impl SwiftSubEngine {
 
                 let spec = item.index.map(|i| &ws.policy_groups[i]);
                 let module = item.module.and_then(catalog::module);
+                let effective = spec
+                    .cloned()
+                    .or_else(|| module.map(|m| ws.default_builtin_spec(m)));
                 let is_builtin = item.module.is_some();
                 let is_core = item
                     .module
                     .is_some_and(|id| matches!(id, "select" | "auto" | "final"));
-                let kind = spec
+                let kind = effective
+                    .as_ref()
                     .map(|s| s.kind)
-                    .or_else(|| {
-                        module.map(|m| match m.kind {
-                            catalog::ModuleKind::Auto => GroupKind::UrlTest,
-                            _ => GroupKind::Select,
-                        })
-                    })
                     .unwrap_or(GroupKind::Select);
-                let include_all = spec.is_none_or(|s| s.include_all_nodes);
-                let member_count = if let Some(idx) = item.index {
-                    ws.selected_members(idx).len() as u32
-                } else if include_all {
-                    ws.nodes.iter().filter(|n| n.enabled).count() as u32
-                } else {
-                    0
-                };
+                let include_all = effective.as_ref().is_some_and(|s| s.include_all_nodes);
+                let member_count = effective
+                    .as_ref()
+                    .map(|s| member_counts.count_for_spec(s) as u32)
+                    .unwrap_or(0);
                 let id = spec
                     .map(|s| {
                         if s.id.is_empty() {
@@ -1134,58 +1130,61 @@ impl SwiftSubEngine {
                 .iter()
                 .position(|g| g.id == summary.id || g.name == summary.name);
             let spec = spec_idx.map(|i| &ws.policy_groups[i]);
-
-            let selected_members = if let Some(idx) = spec_idx {
-                ws.selected_members(idx)
-            } else if summary.include_all_nodes {
-                ws.nodes
-                    .iter()
-                    .filter(|n| n.enabled)
-                    .map(|n| n.name().to_string())
-                    .collect()
+            let effective_spec = if summary.is_system_target || summary.is_filter_group {
+                None
             } else {
-                Vec::new()
+                spec.cloned()
+                    .or_else(|| ws.effective_policy_group_spec(&summary.id))
+                    .or_else(|| ws.effective_policy_group_spec(&summary.name))
             };
+
+            let selected_members = effective_spec
+                .as_ref()
+                .map(|s| ws.selected_members_for_spec(s))
+                .unwrap_or_default();
             let selected_set: HashSet<&str> = selected_members.iter().map(String::as_str).collect();
 
             let mut candidates = Vec::new();
-            for n in &ws.nodes {
-                let name = n.name().to_string();
-                if !query.is_empty() && !name.to_lowercase().contains(&query) {
-                    continue;
+            let mut seen_candidates = HashSet::new();
+            for item in ws.node_items() {
+                match item.kind {
+                    WorkspaceNodeKind::Node(idx) => {
+                        let n = &ws.nodes[idx];
+                        let name = n.name().to_string();
+                        if !seen_candidates.insert(name.clone()) {
+                            continue;
+                        }
+                        if !query.is_empty() && !name.to_lowercase().contains(&query) {
+                            continue;
+                        }
+                        candidates.push(GroupMemberCandidateDto {
+                            included: n.enabled && selected_set.contains(name.as_str()),
+                            name,
+                            kind_label: "节点".into(),
+                            enabled: n.enabled,
+                        });
+                    }
+                    WorkspaceNodeKind::Chain(idx) => {
+                        let c = &ws.chains[idx];
+                        if !seen_candidates.insert(c.name.clone()) {
+                            continue;
+                        }
+                        if !query.is_empty() && !c.name.to_lowercase().contains(&query) {
+                            continue;
+                        }
+                        candidates.push(GroupMemberCandidateDto {
+                            included: !c.disabled && selected_set.contains(c.name.as_str()),
+                            name: c.name.clone(),
+                            kind_label: "链式".into(),
+                            enabled: !c.disabled,
+                        });
+                    }
                 }
-                candidates.push(GroupMemberCandidateDto {
-                    included: selected_set.contains(name.as_str()),
-                    name,
-                    kind_label: "节点".into(),
-                    enabled: n.enabled,
-                });
-            }
-            for c in &ws.chains {
-                if !query.is_empty() && !c.name.to_lowercase().contains(&query) {
-                    continue;
-                }
-                candidates.push(GroupMemberCandidateDto {
-                    included: selected_set.contains(c.name.as_str()),
-                    name: c.name.clone(),
-                    kind_label: "链式".into(),
-                    enabled: !c.disabled,
-                });
-            }
-            for fg in &ws.custom_groups {
-                if fg.name == summary.name
-                    || (!query.is_empty() && !fg.name.to_lowercase().contains(&query))
-                {
-                    continue;
-                }
-                candidates.push(GroupMemberCandidateDto {
-                    included: selected_set.contains(fg.name.as_str()),
-                    name: fg.name.clone(),
-                    kind_label: "筛选组".into(),
-                    enabled: !fg.disabled,
-                });
             }
             for sys in ["DIRECT", "REJECT", "REJECT-DROP"] {
+                if !seen_candidates.insert(sys.to_string()) {
+                    continue;
+                }
                 if !query.is_empty() && !sys.to_lowercase().contains(&query) {
                     continue;
                 }
@@ -1194,6 +1193,37 @@ impl SwiftSubEngine {
                     name: sys.into(),
                     kind_label: "系统".into(),
                     enabled: true,
+                });
+            }
+            for fg in &ws.custom_groups {
+                if fg.name == summary.name || !seen_candidates.insert(fg.name.clone()) {
+                    continue;
+                }
+                if !query.is_empty() && !fg.name.to_lowercase().contains(&query) {
+                    continue;
+                }
+                candidates.push(GroupMemberCandidateDto {
+                    included: !fg.disabled && selected_set.contains(fg.name.as_str()),
+                    name: fg.name.clone(),
+                    kind_label: "筛选组".into(),
+                    enabled: !fg.disabled,
+                });
+            }
+            for g in ws.group_items() {
+                if g.filter.is_some()
+                    || g.name == summary.name
+                    || !seen_candidates.insert(g.name.clone())
+                {
+                    continue;
+                }
+                if !query.is_empty() && !g.name.to_lowercase().contains(&query) {
+                    continue;
+                }
+                candidates.push(GroupMemberCandidateDto {
+                    included: g.enabled && selected_set.contains(g.name.as_str()),
+                    name: g.name,
+                    kind_label: "策略组".into(),
+                    enabled: g.enabled,
                 });
             }
 
@@ -3137,6 +3167,205 @@ mod tests {
         let detail_after_err = engine.get_policy_group_detail(gid, None).unwrap();
         assert_eq!(detail_after_err.manual_rules.len(), 2);
 
+        engine.shutdown();
+    }
+
+    #[test]
+    fn policy_group_exclusions_left_order_default_direct_reject_and_chain_no_extra_group() {
+        let temp = tempfile::tempdir().unwrap();
+        let data_dir = temp.path().display().to_string();
+
+        let events = Arc::new(StdMutex::new(Vec::new()));
+        let engine = SwiftSubEngine::start(
+            EngineBootOptionsDto {
+                data_dir: data_dir.clone(),
+                exe_path: "swiftsub.exe".into(),
+                demo_mode: false,
+                app_version: "2.0.5".into(),
+            },
+            Box::new(TestListener(events)),
+        )
+        .unwrap();
+
+        engine
+            .add_subscription_or_nodes(AddSourceInputDto {
+                raw_text: "\
+trojan://p1@hk.example.org:443#HK-01
+trojan://p2@jp.example.org:443#JP-01
+trojan://p3@us.example.org:443#US-Landing
+trojan://p4@sg.example.org:443#SG-01"
+                    .into(),
+                custom_name: None,
+            })
+            .unwrap();
+
+        let nodes = engine.get_nodes_snapshot(None);
+        let hk_key = nodes.items.iter().find(|n| n.name == "HK-01").unwrap().key.clone();
+        let jp_key = nodes.items.iter().find(|n| n.name == "JP-01").unwrap().key.clone();
+        let landing_key = nodes.items.iter().find(|n| n.name == "US-Landing").unwrap().key.clone();
+        let sg_key = nodes.items.iter().find(|n| n.name == "SG-01").unwrap().key.clone();
+
+        // Create a chained proxy (HK-01 -> US-Landing)
+        engine
+            .upsert_chain(UpsertChainInputDto {
+                original_name: None,
+                name: "美落地链".into(),
+                hops: Vec::new(),
+                entry_node: hk_key.clone(),
+                entry_name: "HK-01".into(),
+                landing_node: landing_key.clone(),
+                landing_name: "US-Landing".into(),
+            })
+            .unwrap();
+
+        // Default built-in select group includes DIRECT & REJECT + all nodes & chain
+        let initial_detail = engine
+            .get_policy_group_detail("builtin:节点选择".into(), None)
+            .unwrap();
+        assert!(initial_detail.summary.include_all_nodes);
+        assert!(
+            initial_detail
+                .candidates
+                .iter()
+                .any(|c| c.name == "DIRECT" && c.included)
+        );
+        assert!(
+            initial_detail
+                .candidates
+                .iter()
+                .any(|c| c.name == "REJECT" && c.included)
+        );
+        assert!(
+            initial_detail
+                .candidates
+                .iter()
+                .any(|c| c.name == "US-Landing" && c.included)
+        );
+
+        // Toggle OFF US-Landing while include_all_nodes remains ON!
+        engine
+            .set_group_member("builtin:节点选择".into(), "US-Landing".into(), false)
+            .unwrap();
+        let after_exclude = engine
+            .get_policy_group_detail("builtin:节点选择".into(), None)
+            .unwrap();
+        assert!(after_exclude.summary.include_all_nodes);
+        assert!(
+            after_exclude
+                .candidates
+                .iter()
+                .any(|c| c.name == "US-Landing" && !c.included)
+        );
+        assert!(!after_exclude.selected_members.contains(&"US-Landing".to_string()));
+        assert!(after_exclude.selected_members.contains(&"DIRECT".to_string()));
+        assert!(after_exclude.selected_members.contains(&"REJECT".to_string()));
+        assert!(after_exclude.selected_members.contains(&"自动选择".to_string()));
+
+        // Adding a new node automatically includes it while US-Landing remains excluded
+        engine
+            .add_subscription_or_nodes(AddSourceInputDto {
+                raw_text: "trojan://p5@tw.example.org:443#TW-01".into(),
+                custom_name: None,
+            })
+            .unwrap();
+        let after_new_node = engine
+            .get_policy_group_detail("builtin:节点选择".into(), None)
+            .unwrap();
+        assert!(after_new_node.selected_members.contains(&"TW-01".to_string()));
+        assert!(!after_new_node.selected_members.contains(&"US-Landing".to_string()));
+
+        // Reorder left sidebar: move chain to top, SG-01 before JP-01
+        engine
+            .reorder_workspace_node("chain:美落地链".into(), hk_key.clone())
+            .unwrap();
+        engine
+            .reorder_workspace_node(sg_key.clone(), jp_key.clone())
+            .unwrap();
+
+        let reordered_detail = engine
+            .get_policy_group_detail("builtin:节点选择".into(), None)
+            .unwrap();
+        let candidate_node_names: Vec<String> = reordered_detail
+            .candidates
+            .iter()
+            .filter(|c| c.kind_label == "节点" || c.kind_label == "链式")
+            .map(|c| c.name.clone())
+            .collect();
+        assert_eq!(
+            candidate_node_names,
+            vec!["美落地链", "HK-01", "SG-01", "JP-01", "US-Landing", "TW-01"]
+        );
+
+        // Create a custom Select group -> DIRECT & REJECT included by default, proxy first
+        let custom_id = engine
+            .create_policy_group("流媒体".into(), GroupKindDto::Select)
+            .unwrap();
+        let custom_detail = engine.get_policy_group_detail(custom_id, None).unwrap();
+        assert!(custom_detail.summary.include_all_nodes);
+        assert!(custom_detail.selected_members.contains(&"DIRECT".to_string()));
+        assert!(custom_detail.selected_members.contains(&"REJECT".to_string()));
+        assert_eq!(custom_detail.selected_members[0], "美落地链");
+
+        // Cycle protection: 节点选择 cannot include AI 服务 (which references 节点选择)
+        let cycle_err = engine.set_group_member("builtin:节点选择".into(), "AI 服务".into(), true);
+        assert!(cycle_err.is_err());
+
+        // Inspect generated YAML
+        let preview = engine.get_generation_preview().unwrap();
+        let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&preview.yaml).unwrap();
+        let proxies = doc["proxies"].as_sequence().unwrap();
+        let chain_proxy = proxies
+            .iter()
+            .find(|p| p["name"].as_str() == Some("美落地链"))
+            .expect("chain proxy should be in proxies");
+        assert_eq!(chain_proxy["dialer-proxy"].as_str(), Some("HK-01"));
+
+        let yaml_groups = doc["proxy-groups"].as_sequence().unwrap();
+        assert!(
+            !yaml_groups
+                .iter()
+                .any(|g| g["name"].as_str() == Some("美落地链")),
+            "chain must not create an extra single-node policy group in Clash Verge"
+        );
+        let select_group = yaml_groups
+            .iter()
+            .find(|g| g["name"].as_str() == Some("节点选择"))
+            .unwrap();
+        let select_members: Vec<&str> = select_group["proxies"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            select_members,
+            vec!["自动选择", "美落地链", "HK-01", "SG-01", "JP-01", "TW-01", "DIRECT", "REJECT"]
+        );
+
+        // Renaming excluded landing node preserves exclusion
+        engine
+            .batch_rename_nodes(BatchRenameInputDto {
+                node_keys: vec![landing_key],
+                prefix: String::new(),
+                find: "US-Landing".into(),
+                replace: "US-Exit".into(),
+            })
+            .unwrap();
+        let after_rename = engine
+            .get_policy_group_detail("builtin:节点选择".into(), None)
+            .unwrap();
+        assert!(!after_rename.selected_members.contains(&"US-Exit".to_string()));
+
+        // Restoring include_all_nodes clears exclusions
+        engine
+            .set_group_include_all_nodes("builtin:节点选择".into(), true)
+            .unwrap();
+        let after_restore = engine
+            .get_policy_group_detail("builtin:节点选择".into(), None)
+            .unwrap();
+        assert!(after_restore.selected_members.contains(&"US-Exit".to_string()));
+
+        engine.prepare_close().unwrap();
         engine.shutdown();
     }
 }

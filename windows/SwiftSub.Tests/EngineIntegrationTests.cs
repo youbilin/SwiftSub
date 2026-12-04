@@ -4,6 +4,9 @@ using System.Net;
 using System.Text;
 using SwiftSub.Native;
 using SwiftSub.Native.Models;
+using SwiftSub.ViewModels;
+using SwiftSub.ViewModels.Generator;
+using SwiftSub.ViewModels.Services;
 using Xunit;
 
 namespace SwiftSub.Tests;
@@ -575,6 +578,91 @@ public sealed class EngineIntegrationTests
 
             client.PrepareClose();
             client.Shutdown();
+        }
+        finally
+        {
+            TryCleanup(dataDir);
+        }
+    }
+
+    [Fact]
+    public void PolicyGroupExclusions_LeftOrder_DefaultDirectReject_And_ChainWithoutExtraGroup()
+    {
+        var dataDir = CreateTempDir("policy-exclusions-chain");
+        try
+        {
+            using var engine = new RustEngineClient();
+            using var shell = new MainShellViewModel(engine, new ImmediateDispatcherService(), new NullThemeService());
+            shell.StartEngine(new EngineBootOptions(dataDir, Path.Combine(dataDir, "swiftsub.exe"), false, "2.0.5-test"));
+
+            using var vm = new GeneratorViewModel(engine, shell, new NullClipboardService());
+            vm.InitializeFromEngine();
+
+            var links = """
+                trojan://p1@hk.example.org:443#HK-Entry
+                trojan://p2@us.example.org:443#US-Landing
+                trojan://p3@jp.example.org:443#JP-Direct
+                """;
+            var added = vm.AddSubscriptionOrNodes(links, "TestNodes");
+            Assert.NotNull(added);
+            Assert.Equal(3u, added.AddedNodes);
+
+            var entry = vm.Nodes.First(n => n.Name == "HK-Entry");
+            var landing = vm.Nodes.First(n => n.Name == "US-Landing");
+            var jp = vm.Nodes.First(n => n.Name == "JP-Direct");
+
+            // Create chained proxy HK-Entry -> US-Landing
+            vm.ChainName = "美链出口";
+            vm.ChainEntryKey = entry.Key;
+            vm.ChainLandingKey = landing.Key;
+            vm.SaveChain();
+
+            // Expand 节点选择 and verify DIRECT & REJECT are included by default
+            var selectCard = vm.PolicyGroups.First(g => g.Name == "节点选择");
+            vm.ToggleExpandGroup(selectCard);
+            Assert.True(selectCard.IncludeAllNodes);
+            Assert.Contains(selectCard.Candidates, c => c.Name == "DIRECT" && c.Included);
+            Assert.Contains(selectCard.Candidates, c => c.Name == "REJECT" && c.Included);
+            Assert.Contains(selectCard.Candidates, c => c.Name == "US-Landing" && c.Included);
+            Assert.False(selectCard.HasExcludedNodes);
+
+            // Turn OFF US-Landing while IncludeAllNodes remains true
+            Assert.True(vm.SetGroupMember(selectCard, "US-Landing", included: false));
+            Assert.True(selectCard.IncludeAllNodes);
+            Assert.True(selectCard.HasExcludedNodes);
+            Assert.Equal(1, selectCard.ExcludedNodeCount);
+            Assert.Contains(selectCard.Candidates, c => c.Name == "US-Landing" && !c.Included);
+            Assert.DoesNotContain("US-Landing", selectCard.SelectedMembers);
+
+            // Reorder left sidebar: chain first, then JP-Direct
+            vm.ReorderNode("chain:美链出口", entry.Key);
+            vm.ReorderNode(jp.Key, entry.Key);
+
+            var orderedCandidateNodes = selectCard.Candidates
+                .Where(c => c.KindLabel is "节点" or "链式")
+                .Select(c => c.Name)
+                .ToList();
+            Assert.Equal(["美链出口", "JP-Direct", "HK-Entry", "US-Landing"], orderedCandidateNodes);
+
+            // Verify generated YAML: chain is a proxy (not an extra proxy-group),
+            // US-Landing is excluded from 节点选择, DIRECT & REJECT are present, and node order matches left sidebar
+            var preview = vm.BuildGenerationPreview();
+            Assert.NotNull(preview);
+            var proxyGroupsIndex = preview.Yaml.IndexOf("\nproxy-groups:\n", StringComparison.Ordinal);
+            var rulesIndex = preview.Yaml.IndexOf("\nrules:\n", StringComparison.Ordinal);
+            Assert.True(proxyGroupsIndex > 0 && rulesIndex > proxyGroupsIndex);
+            var proxyGroupsSection = preview.Yaml[proxyGroupsIndex..rulesIndex];
+            Assert.DoesNotContain("name: 美链出口", proxyGroupsSection, StringComparison.Ordinal);
+            Assert.Contains("name: 美链出口", preview.Yaml[..proxyGroupsIndex], StringComparison.Ordinal);
+            Assert.Contains("dialer-proxy: HK-Entry", preview.Yaml[..proxyGroupsIndex], StringComparison.Ordinal);
+
+            // Restore all nodes clears exclusion cleanly
+            vm.RestoreAllGroupNodes(selectCard);
+            Assert.False(selectCard.HasExcludedNodes);
+            Assert.Equal(0, selectCard.ExcludedNodeCount);
+            Assert.Contains("US-Landing", selectCard.SelectedMembers);
+
+            shell.PrepareCloseAndShutdown();
         }
         finally
         {

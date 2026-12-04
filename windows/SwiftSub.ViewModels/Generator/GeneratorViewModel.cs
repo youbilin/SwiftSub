@@ -908,7 +908,7 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
         }
     }
 
-    public void SetGroupMember(PolicyGroupCardViewModel card, string member, bool included)
+    public bool SetGroupMember(PolicyGroupCardViewModel card, string member, bool included)
     {
         ArgumentNullException.ThrowIfNull(card);
         try
@@ -916,17 +916,26 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
             ErrorMessage = null;
             _engine.SetGroupMember(card.Id, member, included);
             RefreshWorkspace();
+            return true;
         }
         catch (SwiftSubEngineException ex)
         {
             ErrorMessage = ex.Message;
+            LoadGroupDetail(card);
+            return false;
         }
+    }
+
+    public void RestoreAllGroupNodes(PolicyGroupCardViewModel card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        SetGroupIncludeAllNodes(card, includeAll: true);
     }
 
     public void BatchSetFilteredMembers(PolicyGroupCardViewModel card, bool included)
     {
         ArgumentNullException.ThrowIfNull(card);
-        var members = card.Candidates.Select(c => c.Name).ToList();
+        var members = card.Candidates.Where(c => c.Enabled).Select(c => c.Name).ToList();
         if (members.Count == 0)
         {
             return;
@@ -941,6 +950,7 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
         catch (SwiftSubEngineException ex)
         {
             ErrorMessage = ex.Message;
+            LoadGroupDetail(card);
         }
     }
 
@@ -962,6 +972,7 @@ public sealed partial class GeneratorViewModel : ObservableObject, IDisposable
         catch (SwiftSubEngineException ex)
         {
             ErrorMessage = ex.Message;
+            LoadGroupDetail(card);
         }
     }
 

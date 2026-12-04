@@ -744,8 +744,9 @@ impl SavedDocument {
                     default_members.push(preferred.to_string());
                 }
             }
-            default_members.push("DIRECT".into());
             default_members.extend(self.names("proxies"));
+            default_members.push("DIRECT".into());
+            default_members.push("REJECT".into());
             let mut seen = HashSet::new();
             default_members.retain(|member| seen.insert(member.clone()));
             let mut map = Mapping::new();

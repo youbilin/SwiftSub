@@ -165,6 +165,9 @@ pub struct PolicyGroupSpec {
     pub members: Vec<String>,
     #[serde(default)]
     pub include_all_nodes: bool,
+    /// Nodes or chains explicitly excluded when `include_all_nodes` is enabled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excluded_members: Vec<String>,
     /// Replace a catalog group, retaining its original name in `id` as `builtin:<name>`.
     #[serde(default)]
     pub builtin: bool,

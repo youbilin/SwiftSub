@@ -365,7 +365,6 @@ pub fn template_summary_counts(config_json: &str) -> (usize, usize, usize) {
         .iter()
         .filter(|g| !g.disabled)
         .count();
-    let chains = snapshot.chains.iter().filter(|c| !c.disabled).count();
     let manual = snapshot
         .custom_rule_lines
         .iter()
@@ -375,7 +374,7 @@ pub fn template_summary_counts(config_json: &str) -> (usize, usize, usize) {
         })
         .count();
     (
-        active_modules + custom_policy_groups + custom_groups + chains,
+        active_modules + custom_policy_groups + custom_groups,
         builtin_rule_sets + custom_rule_sets,
         manual,
     )
@@ -499,6 +498,23 @@ pub fn retarget_snapshot(snapshot: &mut TemplateSnapshot, old: &str, new: &str) 
             next.push("DIRECT".into());
         }
         group.members = next;
+
+        let mut next_excluded = Vec::with_capacity(group.excluded_members.len());
+        let mut seen_excluded = HashSet::new();
+        for member in group.excluded_members.drain(..) {
+            let replaced = if member == old {
+                if group.name == new {
+                    continue;
+                }
+                new.to_string()
+            } else {
+                member
+            };
+            if seen_excluded.insert(replaced.clone()) {
+                next_excluded.push(replaced);
+            }
+        }
+        group.excluded_members = next_excluded;
     }
     for binding in &mut snapshot.custom_rule_sets {
         if binding.target == old {

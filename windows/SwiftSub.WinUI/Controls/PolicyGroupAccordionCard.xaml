@@ -271,114 +271,82 @@
                                     Visibility="{x:Bind h:UiFormat.Visible(Card.HasMemberSearch), Mode=OneWay}"
                                     Click="BatchDeselectFiltered_Click" />
                                 <Button
+                                    Content="恢复全部节点"
+                                    Visibility="{x:Bind h:UiFormat.Visible(Card.HasExcludedNodes), Mode=OneWay}"
+                                    Click="RestoreAllNodes_Click" />
+                                <Button
                                     Content="清空已选"
-                                    IsEnabled="{x:Bind Card.HasSelectedMembers, Mode=OneWay}"
-                                    Visibility="{x:Bind h:UiFormat.Collapsed(Card.HasMemberSearch), Mode=OneWay}"
+                                    Visibility="{x:Bind h:UiFormat.Visible(Card.ShowClearMembersButton), Mode=OneWay}"
                                     Click="ClearMembers_Click" />
                             </StackPanel>
                         </Grid>
 
                         <TextBox
                             x:Name="MemberSearchBox"
-                            PlaceholderText="筛选候选成员或策略组… (Ctrl+F / Esc 清除)"
+                            PlaceholderText="筛选节点、链式或策略组… (Ctrl+F / Esc 清除)"
                             Visibility="{x:Bind h:UiFormat.Visible(Card.ShowMemberSearch), Mode=OneWay}"
                             Text="{x:Bind Card.MemberSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             TextChanged="MemberSearchBox_TextChanged"
                             PreviewKeyDown="MemberSearchBox_PreviewKeyDown" />
 
                         <TextBlock
-                            Visibility="{x:Bind h:UiFormat.Visible(Card.IncludeAllNodes), Mode=OneWay}"
-                            Text="已自动包含全部启用节点；下方可额外勾选或排序策略组与筛选组引用。"
+                            Text="{x:Bind Card.MemberModeHint, Mode=OneWay}"
                             FontSize="11"
                             Foreground="{ThemeResource SwiftTextMutedBrush}"
                             TextWrapping="Wrap" />
 
-                        <!-- Drag-Reorderable Selected Members -->
-                        <StackPanel
-                            Spacing="4"
-                            Visibility="{x:Bind h:UiFormat.Visible(Card.HasSelectedMembers), Mode=OneWay}">
-                            <TextBlock
-                                Text="已选成员顺序（可拖拽排序）"
-                                FontSize="11"
-                                Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                            <ListView
-                                x:Name="SelectedMembersListView"
-                                MaxHeight="180"
-                                ItemsSource="{x:Bind Card.SelectedMembers, Mode=OneWay}"
-                                SelectionMode="None"
-                                CanDragItems="True"
-                                CanReorderItems="True"
-                                AllowDrop="True"
-                                DragItemsStarting="MembersListView_DragItemsStarting"
-                                DragItemsCompleted="MembersListView_DragItemsCompleted"
-                                ItemContainerStyle="{StaticResource SwiftCompactListViewItemStyle}">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="x:String">
-                                        <Border
-                                            Background="{ThemeResource SwiftSurfaceCardBrush}"
-                                            BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="6"
-                                            Padding="8,4">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                                <FontIcon Grid.Column="0" Glyph="&#xE76F;" FontSize="10" Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                                                <TextBlock Grid.Column="1" Text="{x:Bind}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind}" />
-                                                <Button
-                                                    Grid.Column="2"
-                                                    Style="{StaticResource SwiftIconButtonStyle}"
-                                                    MinWidth="22"
-                                                    MinHeight="22"
-                                                    Padding="2"
-                                                    Tag="{x:Bind}"
-                                                    Click="RemoveSelectedMember_Click"
-                                                    ToolTipService.ToolTip="移出此策略组">
-                                                    <FontIcon Glyph="&#xE711;" FontSize="10" />
-                                                </Button>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-                        </StackPanel>
-
-                        <!-- Candidate Members Toggle List -->
-                        <StackPanel Spacing="4">
-                            <TextBlock
-                                Text="候选节点与策略组"
-                                FontSize="11"
-                                Foreground="{ThemeResource SwiftTextMutedBrush}" />
-                            <ListView
-                                MaxHeight="220"
-                                ItemsSource="{x:Bind Card.Candidates, Mode=OneWay}"
-                                SelectionMode="None"
-                                ItemContainerStyle="{StaticResource SwiftCompactListViewItemStyle}">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="models:GroupMemberCandidate">
-                                        <Grid ColumnDefinitions="*,Auto" Padding="4,2">
-                                            <CheckBox
+                        <!-- Unified Member Toggle List (Order Follows Left Node Sidebar) -->
+                        <ListView
+                            MaxHeight="340"
+                            ItemsSource="{x:Bind Card.Candidates, Mode=OneWay}"
+                            SelectionMode="None"
+                            ItemContainerStyle="{StaticResource SwiftCompactListViewItemStyle}">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="gen:GroupMemberCandidateItemViewModel">
+                                    <Border
+                                        Background="{ThemeResource SwiftSurfaceCardBrush}"
+                                        BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="10,4">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                            <TextBlock
                                                 Grid.Column="0"
-                                                Content="{x:Bind Name}"
-                                                IsChecked="{x:Bind Included}"
-                                                Tag="{x:Bind Name}"
-                                                Click="CandidateCheckBox_Click" />
+                                                Text="{x:Bind Name}"
+                                                FontSize="12"
+                                                VerticalAlignment="Center"
+                                                TextTrimming="CharacterEllipsis"
+                                                Opacity="{x:Bind h:UiFormat.EnabledOpacity(Enabled), Mode=OneWay}"
+                                                ToolTipService.ToolTip="{x:Bind Name}" />
                                             <Border
                                                 Grid.Column="1"
-                                                Background="{ThemeResource SwiftSurfaceCardBrush}"
+                                                Background="{ThemeResource SwiftSurfaceInsetBrush}"
                                                 BorderBrush="{ThemeResource SwiftBorderSubtleBrush}"
                                                 BorderThickness="1"
                                                 CornerRadius="4"
                                                 Padding="6,1"
                                                 VerticalAlignment="Center">
                                                 <TextBlock
-                                                    Text="{x:Bind KindLabel}"
+                                                    Text="{x:Bind KindLabel, Mode=OneWay}"
                                                     FontSize="10"
                                                     Foreground="{ThemeResource SwiftTextMutedBrush}" />
                                             </Border>
+                                            <ToggleSwitch
+                                                Grid.Column="2"
+                                                MinWidth="0"
+                                                OnContent=""
+                                                OffContent=""
+                                                Padding="0"
+                                                Margin="2,0,-8,0"
+                                                IsEnabled="{x:Bind Enabled, Mode=OneWay}"
+                                                IsOn="{x:Bind Included, Mode=OneWay}"
+                                                Toggled="CandidateToggle_Toggled"
+                                                AutomationProperties.Name="启用或停用成员" />
                                         </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
                     </StackPanel>
 
                     <!-- Tab 2: Group Rule Sets & Manual Rules -->

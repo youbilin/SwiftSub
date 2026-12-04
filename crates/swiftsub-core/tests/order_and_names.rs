@@ -221,7 +221,7 @@ fn saved_group_order_applies_to_builtin_custom_filter_and_chain_groups_and_yaml(
         nodes[1].name(),
     ));
     let before = generate_profile(&nodes, &options).unwrap();
-    let order = ["工作", "链式", "筛选", "漏网之鱼", "自动选择", "节点选择"];
+    let order = ["工作", "筛选", "漏网之鱼", "自动选择", "节点选择"];
     options.group_order = order.iter().map(|name| (*name).into()).collect();
     options.group_order.insert(0, "已删除组".into());
     let profile = generate_profile(&nodes, &options).unwrap();
@@ -242,6 +242,13 @@ fn saved_group_order_applies_to_builtin_custom_filter_and_chain_groups_and_yaml(
             .map(|group| group["name"].as_str().unwrap())
             .collect::<Vec<_>>(),
         order
+    );
+    assert!(
+        yaml["proxies"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .any(|proxy| proxy["name"].as_str() == Some("链式"))
     );
     assert_eq!(profile.rules, before.rules);
     assert_eq!(profile.stats.proxies, before.stats.proxies);

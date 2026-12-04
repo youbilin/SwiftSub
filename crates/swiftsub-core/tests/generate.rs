@@ -534,7 +534,6 @@ fn custom_filter_groups_and_chains_are_generated() {
     assert!(profile.yaml.contains("name: 美国节点"));
     assert!(profile.yaml.contains("name: 美链"));
     assert!(profile.yaml.contains("dialer-proxy: 香港 01"));
-    assert!(profile.yaml.contains("美链 · 美国 洛杉矶 01"));
     assert!(!profile.yaml.contains("美链 中转"));
 
     let value: Value = serde_yaml_ng::from_str(&profile.yaml).unwrap();
@@ -546,14 +545,34 @@ fn custom_filter_groups_and_chains_are_generated() {
     let chain_proxy = proxies.iter().find_map(|proxy| {
         let map = proxy.as_mapping()?;
         let name = map.get(Value::String("name".into()))?.as_str()?;
-        name.starts_with("美链 · ").then_some(map)
+        (name == "美链").then_some(map)
     });
-    let chain_proxy = chain_proxy.expect("chain proxy should exist");
+    let chain_proxy = chain_proxy.expect("chain proxy should exist directly in proxies");
     assert_eq!(
         chain_proxy
             .get(Value::String("dialer-proxy".into()))
             .and_then(Value::as_str),
         Some("香港 01")
+    );
+    let groups = root
+        .get(Value::String("proxy-groups".into()))
+        .and_then(Value::as_sequence)
+        .unwrap();
+    assert!(
+        !groups
+            .iter()
+            .any(|g| g.get("name").and_then(Value::as_str) == Some("美链")),
+        "chain should not emit an extra single-node proxy group"
+    );
+    assert!(
+        profile
+            .groups
+            .iter()
+            .find(|g| g.name == "节点选择")
+            .unwrap()
+            .proxies
+            .iter()
+            .any(|member| member == "美链")
     );
 }
 
@@ -1171,10 +1190,120 @@ fn service_and_final_groups_include_all_nodes_by_default_while_direct_and_reject
         .find(|g| g.name == "广告拦截")
         .unwrap();
     assert!(!ad.proxies.contains(&first_node));
+    assert_eq!(ad.proxies[0], "REJECT");
+    assert!(ad.proxies.contains(&"DIRECT".to_string()));
     let cn = profile
         .groups
         .iter()
         .find(|g| g.name == "国内直连")
         .unwrap();
     assert!(!cn.proxies.contains(&first_node));
+    assert_eq!(cn.proxies[0], "DIRECT");
+    assert!(cn.proxies.contains(&"REJECT".to_string()));
+    for service_name in ["节点选择", "AI 服务", "谷歌服务", "全球代理", "漏网之鱼"] {
+        let group = profile
+            .groups
+            .iter()
+            .find(|g| g.name == service_name)
+            .unwrap();
+        assert!(group.proxies.contains(&"DIRECT".to_string()), "{service_name}");
+        assert!(group.proxies.contains(&"REJECT".to_string()), "{service_name}");
+    }
+    let auto = profile.groups.iter().find(|g| g.name == "自动选择").unwrap();
+    assert!(!auto.proxies.contains(&"DIRECT".to_string()));
+    assert!(!auto.proxies.contains(&"REJECT".to_string()));
+}
+
+#[test]
+fn include_all_nodes_supports_exclusions_left_sidebar_order_and_chain_without_extra_group() {
+    use swiftsub_core::model::PolicyGroupSpec;
+    let nodes = sample_nodes();
+    let entry = &nodes[0];
+    let landing = &nodes[1];
+    let third = &nodes[2];
+    let mut options = GenerateOptions::default();
+    options.chains.push(ChainSpec::new(
+        "链式专线",
+        entry.source_key.clone(),
+        entry.name(),
+        landing.source_key.clone(),
+        landing.name(),
+    ));
+    // Left-sidebar order interleaves chain before regular nodes.
+    options.node_order = vec![
+        "chain:链式专线".into(),
+        third.source_key.clone(),
+        entry.source_key.clone(),
+        landing.source_key.clone(),
+    ];
+    options.policy_groups.push(PolicyGroupSpec {
+        name: "主力分流".into(),
+        kind: GroupKind::Select,
+        members: vec!["DIRECT".into(), "REJECT".into()],
+        include_all_nodes: true,
+        excluded_members: vec![landing.name().to_string()],
+        ..Default::default()
+    });
+    options.policy_groups.push(PolicyGroupSpec {
+        name: "手选分流".into(),
+        kind: GroupKind::Select,
+        // Deliberately stored in reverse order; output must follow left-sidebar node_order.
+        members: vec![
+            "REJECT".into(),
+            entry.name().to_string(),
+            third.name().to_string(),
+            "链式专线".into(),
+            "DIRECT".into(),
+        ],
+        include_all_nodes: false,
+        ..Default::default()
+    });
+
+    let profile = generate_profile(&nodes, &options).unwrap();
+    let yaml: Value = serde_yaml_ng::from_str(&profile.yaml).unwrap();
+
+    // Chain is emitted directly under proxies with no extra single-node proxy-group.
+    let proxies = yaml["proxies"].as_sequence().unwrap();
+    let chain_proxy = proxies
+        .iter()
+        .find(|p| p["name"].as_str() == Some("链式专线"))
+        .expect("chain proxy should be in proxies");
+    assert_eq!(chain_proxy["dialer-proxy"].as_str(), Some(entry.name()));
+    assert!(
+        !profile.groups.iter().any(|g| g.name == "链式专线"),
+        "chain must not generate an extra policy group"
+    );
+
+    // Custom all-nodes group excludes only the landing node, follows node_order,
+    // and keeps DIRECT / REJECT at the end so proxies remain the default selection.
+    let main_group = profile
+        .groups
+        .iter()
+        .find(|g| g.name == "主力分流")
+        .unwrap();
+    assert!(!main_group.proxies.contains(&landing.name().to_string()));
+    assert_eq!(main_group.proxies[0], "链式专线");
+    assert_eq!(main_group.proxies[1], third.name());
+    assert_eq!(main_group.proxies[2], entry.name());
+    assert_eq!(
+        &main_group.proxies[main_group.proxies.len() - 2..],
+        &["DIRECT".to_string(), "REJECT".to_string()]
+    );
+
+    // Manual-selection group also follows left-sidebar node_order.
+    let manual_group = profile
+        .groups
+        .iter()
+        .find(|g| g.name == "手选分流")
+        .unwrap();
+    assert_eq!(
+        manual_group.proxies,
+        vec![
+            "链式专线".to_string(),
+            third.name().to_string(),
+            entry.name().to_string(),
+            "DIRECT".to_string(),
+            "REJECT".to_string(),
+        ]
+    );
 }

@@ -2019,6 +2019,18 @@ impl EngineRuntime {
             }
             state.workspace.disabled_nodes.remove(&node.source_key);
             state.workspace.node_order.retain(|k| k != &node.source_key);
+            let removed_name = node.name().to_string();
+            for group in &mut state.workspace.policy_groups {
+                group.excluded_members.retain(|m| m != &removed_name);
+                group.members.retain(|m| m != &removed_name);
+                if !group.include_all_nodes
+                    && group.members.is_empty()
+                    && !group.disabled
+                    && !group.removed
+                {
+                    group.members.push("DIRECT".into());
+                }
+            }
             removed_from_manual
         };
         if manual_updated {

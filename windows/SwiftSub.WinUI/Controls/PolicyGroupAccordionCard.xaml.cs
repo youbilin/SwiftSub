@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml.Input;
 using SwiftSub.Native.Models;
 using SwiftSub.ViewModels.Generator;
 using SwiftSub.WinUI.Helpers;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace SwiftSub.WinUI.Controls;
@@ -41,8 +40,6 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
     public event EventHandler<PolicyGroupCardViewModel>? OpenRulePickerRequested;
     public event EventHandler<RuleSetItem>? OpenRuleContentRequested;
 
-    private string? _draggingMember;
-    private int _dragStartIndex = -1;
     private bool _syncingCombos;
     private bool _subscribedToCard;
     private string _lastLoadedMemberSearch = string.Empty;
@@ -363,6 +360,14 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         }
     }
 
+    private void RestoreAllNodes_Click(object sender, RoutedEventArgs e)
+    {
+        if (Card is not null)
+        {
+            Workspace?.RestoreAllGroupNodes(Card);
+        }
+    }
+
     private void ClearMembers_Click(object sender, RoutedEventArgs e)
     {
         if (Card is not null)
@@ -412,51 +417,24 @@ public sealed partial class PolicyGroupAccordionCard : UserControl
         }
     }
 
-    private void RemoveSelectedMember_Click(object sender, RoutedEventArgs e)
+    private void CandidateToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (Card is not null && sender is FrameworkElement { Tag: string member })
-        {
-            Workspace?.SetGroupMember(Card, member, included: false);
-        }
-    }
-
-    private void CandidateCheckBox_Click(object sender, RoutedEventArgs e)
-    {
-        if (Card is not null && sender is CheckBox { Tag: string member } cb)
-        {
-            Workspace?.SetGroupMember(Card, member, cb.IsChecked == true);
-        }
-    }
-
-    private void MembersListView_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
-    {
-        if (Card is null || e.Items.FirstOrDefault() is not string member)
+        if (Card is null || Workspace is null || sender is not ToggleSwitch toggle)
         {
             return;
         }
 
-        e.Data.RequestedOperation = DataPackageOperation.Move;
-        _draggingMember = member;
-        _dragStartIndex = Card.SelectedMembers.IndexOf(member);
-    }
-
-    private void MembersListView_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
-    {
-        if (Card is null || Workspace is null || string.IsNullOrWhiteSpace(_draggingMember))
+        if (toggle.DataContext is not GroupMemberCandidateItemViewModel item)
         {
             return;
         }
 
-        var from = _draggingMember;
-        var oldIndex = _dragStartIndex;
-        _draggingMember = null;
-        _dragStartIndex = -1;
-
-        var newIndex = Card.SelectedMembers.IndexOf(from);
-        var to = ThemeHelper.ResolveReorderTarget(Card.SelectedMembers, oldIndex, newIndex);
-        if (!string.IsNullOrWhiteSpace(to))
+        if (item.Included != toggle.IsOn)
         {
-            Workspace.ReorderGroupMember(Card, from, to);
+            if (!Workspace.SetGroupMember(Card, item.Name, toggle.IsOn))
+            {
+                toggle.IsOn = item.Included;
+            }
         }
     }
 

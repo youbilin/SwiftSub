@@ -76,6 +76,7 @@ pub struct GenerateOptions {
     pub custom_groups: Vec<CustomGroupSpec>,
     pub policy_groups: Vec<PolicyGroupSpec>,
     pub group_order: Vec<String>,
+    pub node_order: Vec<String>,
     pub rule_set_targets: HashMap<String, String>,
     pub chains: Vec<ChainSpec>,
     pub dns: DnsOptions,
@@ -163,6 +164,7 @@ impl Default for GenerateOptions {
             custom_groups: Vec::new(),
             policy_groups: Vec::new(),
             group_order: Vec::new(),
+            node_order: Vec::new(),
             rule_set_targets: HashMap::new(),
             chains: Vec::new(),
             dns: DnsOptions::default(),
@@ -394,12 +396,33 @@ pub fn generate_profile(nodes: &[Node], options: &GenerateOptions) -> Result<Gen
         }
     });
     ensure_unique_names(&mut nodes);
+    if !options.node_order.is_empty() {
+        let node_positions: HashMap<&str, usize> = options
+            .node_order
+            .iter()
+            .enumerate()
+            .map(|(index, key)| (key.as_str(), index))
+            .collect();
+        nodes.sort_by_key(|node| {
+            node_positions
+                .get(node.source_key.as_str())
+                .copied()
+                .unwrap_or(usize::MAX)
+        });
+    }
     if nodes.is_empty() {
         return Err(Error::NoNodes);
     }
 
+    let ordered_nodes = ordered_node_and_chain_names(&nodes, &options.chains, &options.node_order);
+    let node_ranks: HashMap<&str, usize> = ordered_nodes
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (name.as_str(), index))
+        .collect();
+
     let modules = active_modules;
-    let mut groups = build_groups(&nodes, &modules, options, &mut warnings);
+    let mut groups = build_groups(&ordered_nodes, &modules, options, &mut warnings);
     let builtin_names: HashSet<String> = groups.iter().map(|g| g.name.clone()).collect();
     let mut output_names = HashSet::new();
     for group in &mut groups {
@@ -430,13 +453,12 @@ pub fn generate_profile(nodes: &[Node], options: &GenerateOptions) -> Result<Gen
         &mut used_group_names,
         &mut warnings,
     )?);
-    let (chain_proxies, chain_groups) = build_chains(
+    let chain_proxies = build_chains(
         &nodes,
         options,
-        &mut used_group_names,
+        &used_group_names,
         &mut used_proxy_names,
     )?;
-    groups.extend(chain_groups);
     if let Some(final_group) = final_group {
         groups.push(final_group);
     }
@@ -475,13 +497,7 @@ pub fn generate_profile(nodes: &[Node], options: &GenerateOptions) -> Result<Gen
             )));
         }
         used_group_names.insert(name.to_string());
-        let mut members = spec.members.clone();
-        if spec.include_all_nodes {
-            members.extend(nodes.iter().map(|node| node.name().to_string()));
-            members.extend(options.chains.iter().map(|chain| chain.name.clone()));
-        }
-        let mut seen = HashSet::new();
-        members.retain(|member| seen.insert(member.clone()));
+        let members = resolve_policy_group_members(spec, &ordered_nodes, &node_ranks);
         let mut group = ProxyGroup::new(name, spec.kind, members);
         if spec.kind == GroupKind::UrlTest {
             group.tolerance = spec.tolerance;
@@ -694,91 +710,260 @@ fn resolve_enabled_modules(options: &GenerateOptions) -> Vec<&'static Module> {
         .collect()
 }
 
-fn build_groups(
+const SYSTEM_POLICIES: &[&str] = &[
+    "DIRECT",
+    "REJECT",
+    "REJECT-DROP",
+    "PASS",
+    "COMPATIBLE",
+    "GLOBAL",
+];
+
+fn is_system_policy(name: &str) -> bool {
+    SYSTEM_POLICIES.contains(&name)
+}
+
+fn system_policy_rank(name: &str, reject_first: bool) -> usize {
+    if reject_first {
+        match name {
+            "REJECT" => 0,
+            "REJECT-DROP" => 1,
+            "DIRECT" => 2,
+            "PASS" => 3,
+            "COMPATIBLE" => 4,
+            "GLOBAL" => 5,
+            _ => usize::MAX,
+        }
+    } else {
+        match name {
+            "DIRECT" => 0,
+            "REJECT" => 1,
+            "REJECT-DROP" => 2,
+            "PASS" => 3,
+            "COMPATIBLE" => 4,
+            "GLOBAL" => 5,
+            _ => usize::MAX,
+        }
+    }
+}
+
+/// Returns active node and chain names in the exact left-sidebar order (`node_order`).
+pub fn ordered_node_and_chain_names(
     nodes: &[Node],
+    chains: &[ChainSpec],
+    node_order: &[String],
+) -> Vec<String> {
+    let ranks: HashMap<&str, usize> = node_order
+        .iter()
+        .enumerate()
+        .map(|(index, key)| (key.as_str(), index))
+        .collect();
+    let mut entries: Vec<(usize, u8, usize, String)> =
+        Vec::with_capacity(nodes.len() + chains.len());
+    for (index, node) in nodes.iter().enumerate() {
+        if !node.enabled {
+            continue;
+        }
+        let rank = ranks
+            .get(node.source_key.as_str())
+            .copied()
+            .unwrap_or(usize::MAX);
+        entries.push((rank, 0, index, node.name().to_string()));
+    }
+    for (index, chain) in chains.iter().enumerate() {
+        if chain.disabled {
+            continue;
+        }
+        let key = format!("chain:{}", chain.name);
+        let rank = ranks.get(key.as_str()).copied().unwrap_or(usize::MAX);
+        entries.push((rank, 1, index, chain.name.clone()));
+    }
+    entries.sort_by_key(|(rank, kind_tie, index, _)| (*rank, *kind_tie, *index));
+    entries.into_iter().map(|(_, _, _, name)| name).collect()
+}
+
+/// Default explicit (non-node) members for a built-in catalog module policy group.
+/// All `select` groups include both `DIRECT` and `REJECT` by default; `url-test` (`Auto`)
+/// stays focused on proxy nodes so latency benchmarks never pick `DIRECT` or `REJECT`.
+pub fn default_builtin_policy_group_members(
+    kind: ModuleKind,
+    select_name: Option<&str>,
+    auto_name: Option<&str>,
+) -> Vec<String> {
+    let mut members = Vec::new();
+    match kind {
+        ModuleKind::Select => {
+            if let Some(auto) = auto_name {
+                members.push(auto.to_string());
+            }
+            members.push("DIRECT".into());
+            members.push("REJECT".into());
+        }
+        ModuleKind::Auto => {}
+        ModuleKind::Service | ModuleKind::Final => {
+            if let Some(select) = select_name {
+                members.push(select.to_string());
+            }
+            if let Some(auto) = auto_name {
+                members.push(auto.to_string());
+            }
+            members.push("DIRECT".into());
+            members.push("REJECT".into());
+        }
+        ModuleKind::DirectFirst => {
+            members.push("DIRECT".into());
+            if let Some(select) = select_name {
+                members.push(select.to_string());
+            }
+            members.push("REJECT".into());
+        }
+        ModuleKind::RejectFirst => {
+            members.push("REJECT".into());
+            members.push("DIRECT".into());
+            if let Some(select) = select_name {
+                members.push(select.to_string());
+            }
+        }
+        ModuleKind::Region(_) => {}
+    }
+    members
+}
+
+/// Resolves a policy group's effective members:
+/// - Includes all active nodes/chains minus `excluded_members` when `include_all_nodes` is enabled.
+/// - Orders node & chain members according to the left-sidebar order (`ordered_nodes`).
+/// - Preserves `DirectFirst` (`DIRECT` first) and `RejectFirst` (`REJECT` first) priority while
+///   keeping proxy groups & nodes before `DIRECT`/`REJECT` in standard proxy groups.
+pub fn resolve_policy_group_members(
+    spec: &PolicyGroupSpec,
+    ordered_nodes: &[String],
+    node_ranks: &HashMap<&str, usize>,
+) -> Vec<String> {
+    let excluded: HashSet<&str> = spec.excluded_members.iter().map(String::as_str).collect();
+    let mut seen: HashSet<&str> = HashSet::with_capacity(
+        spec.members.len() + if spec.include_all_nodes { ordered_nodes.len() } else { 0 },
+    );
+    let mut group_refs: Vec<&str> = Vec::new();
+    let mut node_refs: Vec<(usize, &str)> = Vec::new();
+    let mut policy_refs: Vec<&str> = Vec::new();
+
+    for member in &spec.members {
+        let member = member.as_str();
+        if spec.include_all_nodes
+            && node_ranks.contains_key(member)
+            && excluded.contains(member)
+        {
+            continue;
+        }
+        if !seen.insert(member) {
+            continue;
+        }
+        if let Some(&rank) = node_ranks.get(member) {
+            node_refs.push((rank, member));
+        } else if is_system_policy(member) {
+            policy_refs.push(member);
+        } else {
+            group_refs.push(member);
+        }
+    }
+    if spec.include_all_nodes {
+        for (rank, name) in ordered_nodes.iter().enumerate() {
+            let name = name.as_str();
+            if !excluded.contains(name) && seen.insert(name) {
+                node_refs.push((rank, name));
+            }
+        }
+    }
+
+    node_refs.sort_by_key(|(rank, _)| *rank);
+
+    let builtin_kind = spec
+        .builtin_name()
+        .and_then(catalog::module_by_name)
+        .map(|module| module.kind);
+    let reject_first = matches!(builtin_kind, Some(ModuleKind::RejectFirst));
+    policy_refs.sort_by_key(|policy| system_policy_rank(policy, reject_first));
+
+    let mut members = Vec::with_capacity(seen.len());
+    match builtin_kind {
+        Some(ModuleKind::DirectFirst) => {
+            if let Some(pos) = policy_refs.iter().position(|p| *p == "DIRECT") {
+                members.push(policy_refs.remove(pos).to_string());
+            }
+            members.extend(group_refs.into_iter().map(str::to_string));
+            members.extend(node_refs.into_iter().map(|(_, name)| name.to_string()));
+            members.extend(policy_refs.into_iter().map(str::to_string));
+        }
+        Some(ModuleKind::RejectFirst) => {
+            members.extend(policy_refs.into_iter().map(str::to_string));
+            members.extend(group_refs.into_iter().map(str::to_string));
+            members.extend(node_refs.into_iter().map(|(_, name)| name.to_string()));
+        }
+        _ => {
+            members.extend(group_refs.into_iter().map(str::to_string));
+            members.extend(node_refs.into_iter().map(|(_, name)| name.to_string()));
+            members.extend(policy_refs.into_iter().map(str::to_string));
+        }
+    }
+    members
+}
+
+fn build_groups(
+    ordered_nodes: &[String],
     modules: &[&'static Module],
     options: &GenerateOptions,
     _warnings: &mut Vec<String>,
 ) -> Vec<ProxyGroup> {
-    let node_names: Vec<String> = nodes.iter().map(|node| node.name().to_string()).collect();
     let active = |id: &str| modules.iter().any(|module| module.id == id);
-    let available_members = |members: Vec<String>| {
-        members
-            .into_iter()
-            .filter(|name| {
-                (name != SELECT_GROUP || active("select")) && (name != AUTO_GROUP || active("auto"))
-            })
-            .collect::<Vec<_>>()
+    let select_name = active("select").then_some(SELECT_GROUP);
+    let auto_name = active("auto").then_some(AUTO_GROUP);
+    let node_ranks: HashMap<&str, usize> = ordered_nodes
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (name.as_str(), index))
+        .collect();
+
+    let build_builtin = |module: &Module| {
+        let kind = match module.kind {
+            ModuleKind::Auto => GroupKind::UrlTest,
+            _ => GroupKind::Select,
+        };
+        let spec = PolicyGroupSpec {
+            id: format!("builtin:{}", module.name),
+            name: module.name.to_string(),
+            kind,
+            members: default_builtin_policy_group_members(module.kind, select_name, auto_name),
+            include_all_nodes: catalog::default_includes_all_nodes(module),
+            builtin: true,
+            ..Default::default()
+        };
+        let members = resolve_policy_group_members(&spec, ordered_nodes, &node_ranks);
+        let group = ProxyGroup::new(module.name, kind, members);
+        if kind != GroupKind::Select {
+            group.with_health_check(&options.test_url, options.test_interval)
+        } else {
+            group
+        }
     };
 
     let mut groups = Vec::new();
-    if active("select") {
-        groups.push(ProxyGroup::new(
-            SELECT_GROUP,
-            GroupKind::Select,
-            available_members(
-                std::iter::once(AUTO_GROUP.to_string())
-                    .chain(node_names.clone())
-                    .chain(options.chains.iter().map(|chain| chain.name.clone()))
-                    .chain(std::iter::once("DIRECT".to_string()))
-                    .collect(),
-            ),
-        ));
-    }
-    if active("auto") {
-        groups.push(
-            ProxyGroup::new(
-                AUTO_GROUP,
-                GroupKind::UrlTest,
-                node_names
-                    .clone()
-                    .into_iter()
-                    .chain(options.chains.iter().map(|chain| chain.name.clone()))
-                    .collect(),
-            )
-            .with_health_check(&options.test_url, options.test_interval),
-        );
-    }
-
-    let mut service_members = available_members(vec![
-        SELECT_GROUP.to_string(),
-        AUTO_GROUP.to_string(),
-        "DIRECT".to_string(),
-    ]);
-    service_members.extend(node_names.clone());
-    service_members.extend(options.chains.iter().map(|chain| chain.name.clone()));
-
-    for module in modules {
-        match module.kind {
-            ModuleKind::Service => groups.push(ProxyGroup::new(
-                module.name,
-                GroupKind::Select,
-                service_members.clone(),
-            )),
-            ModuleKind::DirectFirst => groups.push(ProxyGroup::new(
-                module.name,
-                GroupKind::Select,
-                available_members(vec!["DIRECT".to_string(), SELECT_GROUP.to_string()]),
-            )),
-            ModuleKind::RejectFirst => groups.push(ProxyGroup::new(
-                module.name,
-                GroupKind::Select,
-                available_members(vec![
-                    "REJECT".to_string(),
-                    "DIRECT".to_string(),
-                    SELECT_GROUP.to_string(),
-                ]),
-            )),
-            _ => {}
+    for id in ["select", "auto"] {
+        if let Some(module) = modules.iter().copied().find(|m| m.id == id) {
+            groups.push(build_builtin(module));
         }
     }
 
-    if active("final") {
-        groups.push(ProxyGroup::new(
-            FINAL_GROUP,
-            GroupKind::Select,
-            service_members,
-        ));
+    for module in modules {
+        if matches!(
+            module.kind,
+            ModuleKind::Service | ModuleKind::DirectFirst | ModuleKind::RejectFirst
+        ) {
+            groups.push(build_builtin(module));
+        }
+    }
+
+    if let Some(module) = modules.iter().copied().find(|m| m.id == "final") {
+        groups.push(build_builtin(module));
     }
 
     groups
@@ -821,14 +1006,13 @@ fn build_custom_groups(
 fn build_chains(
     nodes: &[Node],
     options: &GenerateOptions,
-    used_group_names: &mut HashSet<String>,
+    used_group_names: &HashSet<String>,
     used_proxy_names: &mut HashSet<String>,
-) -> Result<(Vec<Proxy>, Vec<ProxyGroup>)> {
+) -> Result<Vec<Proxy>> {
     let mut proxies = Vec::new();
-    let mut groups = Vec::new();
 
     for chain in &options.chains {
-        reserve_authored_group_name(&chain.name, used_group_names)?;
+        reserve_chain_proxy_name(&chain.name, used_group_names, used_proxy_names)?;
         let selectors = if chain.hops.is_empty() {
             vec![chain.entry_node.clone(), chain.landing_node.clone()]
         } else {
@@ -860,29 +1044,47 @@ fn build_chains(
             )));
         }
         let mut previous = route[0].name().to_string();
+        let last_index = route.len() - 1;
         for (index, node) in route.iter().enumerate().skip(1) {
             let mut proxy = node.proxy.clone();
-            let name = unique_proxy_name(
-                &if chain.hops.is_empty() {
-                    format!("{} · {}", chain.name, node.name())
-                } else {
-                    format!("{} · hop{} · {}", chain.name, index + 1, node.name())
-                },
-                used_proxy_names,
-            );
+            let name = if index == last_index {
+                chain.name.clone()
+            } else {
+                unique_proxy_name(
+                    &format!("{} · hop{} · {}", chain.name, index + 1, node.name()),
+                    used_proxy_names,
+                )
+            };
             proxy.set_name(name.clone());
             proxy.set_dialer_proxy(previous);
             previous = name;
             proxies.push(proxy);
         }
-        groups.push(ProxyGroup::new(
-            &chain.name,
-            GroupKind::Select,
-            vec![previous],
-        ));
     }
 
-    Ok((proxies, groups))
+    Ok(proxies)
+}
+
+fn reserve_chain_proxy_name(
+    base: &str,
+    used_groups: &HashSet<String>,
+    used_proxies: &mut HashSet<String>,
+) -> Result<()> {
+    if base.is_empty()
+        || base.trim() != base
+        || base.contains([',', '\n', '\r'])
+        || used_groups.contains(base)
+        || used_proxies.contains(base)
+        || SYSTEM_POLICIES
+            .iter()
+            .any(|reserved| reserved.eq_ignore_ascii_case(base))
+    {
+        return Err(Error::InvalidConfig(format!(
+            "链式代理名称无效或重复：{base}"
+        )));
+    }
+    used_proxies.insert(base.to_string());
+    Ok(())
 }
 
 fn reserve_authored_group_name(base: &str, used: &mut HashSet<String>) -> Result<()> {

@@ -11,7 +11,10 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use swiftsub_core::catalog;
-use swiftsub_core::generator::RuleSetBinding;
+use swiftsub_core::generator::{
+    RuleSetBinding, default_builtin_policy_group_members, ordered_node_and_chain_names,
+    resolve_policy_group_members,
+};
 use swiftsub_core::model::{
     ChainSpec, CustomGroupSpec, GroupKind, Node, NodeFilter, PolicyGroupSpec, Proxy, Rule,
 };
@@ -115,6 +118,39 @@ pub struct BatchRenameInput {
     pub prefix: String,
     pub find: String,
     pub replace: String,
+}
+
+/// Borrowed O(1)-per-group membership counter built once per snapshot (zero String allocations).
+pub struct MemberCountIndex<'a> {
+    active_nodes: HashSet<&'a str>,
+    disabled: HashSet<&'a str>,
+}
+
+impl MemberCountIndex<'_> {
+    pub fn count_for_spec(&self, spec: &PolicyGroupSpec) -> usize {
+        let mut count = 0usize;
+        if spec.include_all_nodes {
+            let mut excluded: HashSet<&str> = HashSet::new();
+            for member in &spec.excluded_members {
+                if self.active_nodes.contains(member.as_str()) {
+                    excluded.insert(member.as_str());
+                }
+            }
+            count += self.active_nodes.len().saturating_sub(excluded.len());
+        }
+        let mut seen_explicit: HashSet<&str> = HashSet::with_capacity(spec.members.len());
+        for member in &spec.members {
+            let m = member.as_str();
+            if self.disabled.contains(m) || !seen_explicit.insert(m) {
+                continue;
+            }
+            if spec.include_all_nodes && self.active_nodes.contains(m) {
+                continue;
+            }
+            count += 1;
+        }
+        count
+    }
 }
 
 /// Complete headless Generator workspace state.
@@ -457,6 +493,7 @@ impl WorkspaceSession {
     pub fn build_generate_options(&self) -> Result<GenerateOptions, String> {
         let snapshot = self.active_template_snapshot();
         let mut options = snapshot.generate_options(&self.options)?;
+        options.node_order = self.node_order.clone();
         if let Some(defaults) = &self.global_defaults {
             defaults.apply(&mut options);
         }
@@ -699,28 +736,174 @@ impl WorkspaceSession {
         node_items(&self.nodes, &self.chains, &self.node_order)
     }
 
+    pub fn default_builtin_spec(&self, module: &catalog::Module) -> PolicyGroupSpec {
+        let is_core_active = |builtin_name: &str| {
+            !self
+                .policy_groups
+                .iter()
+                .any(|g| g.builtin_name() == Some(builtin_name) && (g.disabled || g.removed))
+        };
+        let select_name = is_core_active(rule_catalog::SELECT_GROUP)
+            .then(|| self.resolved_group_name(rule_catalog::SELECT_GROUP));
+        let auto_name = is_core_active("自动选择").then(|| self.resolved_group_name("自动选择"));
+        let kind = match module.kind {
+            catalog::ModuleKind::Auto => GroupKind::UrlTest,
+            _ => GroupKind::Select,
+        };
+        PolicyGroupSpec {
+            id: format!("builtin:{}", module.name),
+            name: module.name.to_string(),
+            kind,
+            members: default_builtin_policy_group_members(module.kind, select_name, auto_name),
+            include_all_nodes: catalog::default_includes_all_nodes(module),
+            builtin: true,
+            ..Default::default()
+        }
+    }
+
+    pub fn effective_policy_group_spec(&self, group_id_or_name: &str) -> Option<PolicyGroupSpec> {
+        let lookup = group_id_or_name
+            .strip_prefix("builtin:")
+            .unwrap_or(group_id_or_name);
+        if let Some(spec) = self.policy_groups.iter().find(|g| {
+            g.id == group_id_or_name
+                || g.name == group_id_or_name
+                || g.builtin_name() == Some(lookup)
+        }) {
+            return Some(spec.clone());
+        }
+        catalog::MODULES
+            .iter()
+            .find(|m| !matches!(m.kind, catalog::ModuleKind::Region(_)) && (m.id == lookup || m.name == lookup))
+            .map(|module| self.default_builtin_spec(module))
+    }
+
+    pub fn member_count_index(&self) -> MemberCountIndex<'_> {
+        let active_nodes: HashSet<&str> = self
+            .nodes
+            .iter()
+            .filter(|n| n.enabled)
+            .map(Node::name)
+            .chain(
+                self.chains
+                    .iter()
+                    .filter(|c| !c.disabled)
+                    .map(|c| c.name.as_str()),
+            )
+            .collect();
+        let disabled: HashSet<&str> = self
+            .nodes
+            .iter()
+            .filter(|n| !n.enabled)
+            .map(Node::name)
+            .chain(
+                self.chains
+                    .iter()
+                    .filter(|c| c.disabled)
+                    .map(|c| c.name.as_str()),
+            )
+            .chain(
+                self.custom_groups
+                    .iter()
+                    .filter(|g| g.disabled)
+                    .map(|g| g.name.as_str()),
+            )
+            .chain(
+                self.policy_groups
+                    .iter()
+                    .filter(|g| g.disabled || g.removed)
+                    .map(|g| g.name.as_str()),
+            )
+            .collect();
+        MemberCountIndex {
+            active_nodes,
+            disabled,
+        }
+    }
+
+    pub fn selected_members_for_spec(&self, spec: &PolicyGroupSpec) -> Vec<String> {
+        let ordered_nodes =
+            ordered_node_and_chain_names(&self.nodes, &self.chains, &self.node_order);
+        let node_ranks: HashMap<&str, usize> = ordered_nodes
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.as_str(), index))
+            .collect();
+        let mut members = resolve_policy_group_members(spec, &ordered_nodes, &node_ranks);
+        let disabled: HashSet<&str> = self
+            .nodes
+            .iter()
+            .filter(|n| !n.enabled)
+            .map(Node::name)
+            .chain(
+                self.chains
+                    .iter()
+                    .filter(|c| c.disabled)
+                    .map(|c| c.name.as_str()),
+            )
+            .chain(
+                self.custom_groups
+                    .iter()
+                    .filter(|g| g.disabled)
+                    .map(|g| g.name.as_str()),
+            )
+            .chain(
+                self.policy_groups
+                    .iter()
+                    .filter(|g| g.disabled || g.removed)
+                    .map(|g| g.name.as_str()),
+            )
+            .collect();
+        members.retain(|member| !disabled.contains(member.as_str()));
+        members
+    }
+
     pub fn selected_members(&self, group_index: usize) -> Vec<String> {
         let Some(group) = self.policy_groups.get(group_index) else {
             return Vec::new();
         };
-        let mut members = group.members.clone();
-        if group.include_all_nodes {
-            members.extend(
-                self.nodes
-                    .iter()
-                    .filter(|node| node.enabled)
-                    .map(|node| node.name().to_string()),
-            );
-            members.extend(
-                self.chains
-                    .iter()
-                    .filter(|chain| !chain.disabled)
-                    .map(|chain| chain.name.clone()),
-            );
+        self.selected_members_for_spec(group)
+    }
+
+    fn is_node_or_chain_name(&self, name: &str) -> bool {
+        self.nodes.iter().any(|n| n.name() == name)
+            || self.chains.iter().any(|c| c.name == name)
+    }
+
+    fn would_create_group_cycle(&self, group_name: &str, candidate: &str) -> bool {
+        if group_name == candidate {
+            return true;
         }
-        let mut seen = HashSet::new();
-        members.retain(|member| seen.insert(member.clone()));
-        members
+        let mut edges: HashMap<String, Vec<String>> = HashMap::new();
+        for item in self.group_items() {
+            if item.filter.is_some() || !item.enabled {
+                continue;
+            }
+            if let Some(spec) = self.effective_policy_group_spec(&item.name) {
+                edges.insert(item.name, spec.members);
+            }
+        }
+        if !edges.contains_key(candidate) {
+            return false;
+        }
+        let mut stack = vec![candidate.to_string()];
+        let mut visited = HashSet::new();
+        while let Some(current) = stack.pop() {
+            if current == group_name {
+                return true;
+            }
+            if !visited.insert(current.clone()) {
+                continue;
+            }
+            if let Some(next_members) = edges.get(&current) {
+                for next in next_members {
+                    if edges.contains_key(next) || next == group_name {
+                        stack.push(next.clone());
+                    }
+                }
+            }
+        }
+        false
     }
 
     pub fn active_rule_targets(&self) -> Vec<String> {
@@ -1122,21 +1305,31 @@ impl WorkspaceSession {
         if name.is_empty() {
             return Err("请输入策略组名称".into());
         }
-        if matches!(name.as_str(), "DIRECT" | "REJECT" | "REJECT-DROP")
-            || self
-                .policy_groups
-                .iter()
-                .any(|g| !g.removed && g.name == name)
+        if matches!(
+            name.as_str(),
+            "DIRECT" | "REJECT" | "REJECT-DROP" | "PASS" | "COMPATIBLE" | "GLOBAL"
+        ) || self
+            .policy_groups
+            .iter()
+            .any(|g| !g.removed && g.name == name)
             || self.custom_groups.iter().any(|g| g.name == name)
+            || self.chains.iter().any(|c| c.name == name)
+            || self.nodes.iter().any(|n| n.name() == name)
             || catalog::MODULES.iter().any(|m| m.name == name)
         {
-            return Err(format!("策略组「{name}」已存在或与系统名称冲突"));
+            return Err(format!("策略组「{name}」已存在或与系统/节点名称冲突"));
         }
         let id = format!("custom-{}", uuid::Uuid::new_v4().simple());
+        let default_members = if kind == GroupKind::Select {
+            vec!["DIRECT".into(), "REJECT".into()]
+        } else {
+            Vec::new()
+        };
         self.policy_groups.push(PolicyGroupSpec {
             id: id.clone(),
             name: name.clone(),
             kind,
+            members: default_members,
             include_all_nodes: true,
             ..Default::default()
         });
@@ -1176,20 +1369,9 @@ impl WorkspaceSession {
         }
         if let Some(module) = catalog::MODULES
             .iter()
-            .find(|m| m.id == lookup || m.name == lookup)
+            .find(|m| !matches!(m.kind, catalog::ModuleKind::Region(_)) && (m.id == lookup || m.name == lookup))
         {
-            let kind = match module.kind {
-                catalog::ModuleKind::Auto => GroupKind::UrlTest,
-                _ => GroupKind::Select,
-            };
-            let spec = PolicyGroupSpec {
-                id: format!("builtin:{}", module.name),
-                name: module.name.to_string(),
-                kind,
-                builtin: true,
-                include_all_nodes: true,
-                ..Default::default()
-            };
+            let spec = self.default_builtin_spec(module);
             self.policy_groups.push(spec);
             return Ok(self.policy_groups.len() - 1);
         }
@@ -1208,15 +1390,19 @@ impl WorkspaceSession {
         let idx = self.ensure_policy_group_spec(&input.group_id)?;
         let old_name = self.policy_groups[idx].name.clone();
         if old_name != new_name {
-            if matches!(new_name.as_str(), "DIRECT" | "REJECT" | "REJECT-DROP")
-                || self
-                    .policy_groups
-                    .iter()
-                    .enumerate()
-                    .any(|(i, g)| i != idx && !g.removed && g.name == new_name)
+            if matches!(
+                new_name.as_str(),
+                "DIRECT" | "REJECT" | "REJECT-DROP" | "PASS" | "COMPATIBLE" | "GLOBAL"
+            ) || self
+                .policy_groups
+                .iter()
+                .enumerate()
+                .any(|(i, g)| i != idx && !g.removed && g.name == new_name)
                 || self.custom_groups.iter().any(|g| g.name == new_name)
+                || self.chains.iter().any(|c| c.name == new_name)
+                || self.nodes.iter().any(|n| n.name() == new_name)
             {
-                return Err(format!("策略组「{new_name}」已存在或与系统名称冲突"));
+                return Err(format!("策略组「{new_name}」已存在或与系统/节点名称冲突"));
             }
             let mut snapshot = self.active_template_snapshot();
             snapshot.policy_groups[idx].name = new_name.clone();
@@ -1311,6 +1497,9 @@ impl WorkspaceSession {
         } else {
             snapshot.policy_groups.remove(idx);
         }
+        for group in &mut snapshot.policy_groups {
+            group.excluded_members.retain(|m| m != &old_name);
+        }
         retarget_snapshot(&mut snapshot, &old_name, &fallback);
         retarget_rule_lines(
             &mut self.rule_visibility.disabled_manual,
@@ -1342,7 +1531,16 @@ impl WorkspaceSession {
         include_all: bool,
     ) -> Result<(), String> {
         let idx = self.ensure_policy_group_spec(group_id)?;
-        self.policy_groups[idx].include_all_nodes = include_all;
+        let node_or_chain_names: HashSet<String> = self
+            .nodes
+            .iter()
+            .map(|n| n.name().to_string())
+            .chain(self.chains.iter().map(|c| c.name.clone()))
+            .collect();
+        let group = &mut self.policy_groups[idx];
+        group.include_all_nodes = include_all;
+        group.excluded_members.clear();
+        group.members.retain(|m| !node_or_chain_names.contains(m));
         self.regenerate(store)
     }
 
@@ -1354,13 +1552,30 @@ impl WorkspaceSession {
         included: bool,
     ) -> Result<(), String> {
         let idx = self.ensure_policy_group_spec(group_id)?;
+        let group_name = self.policy_groups[idx].name.clone();
+        if member == group_name {
+            return Err("策略组不能引用自身".into());
+        }
+        if included && self.would_create_group_cycle(&group_name, member) {
+            return Err(format!("不能添加「{member}」：会与「{group_name}」形成循环引用"));
+        }
+        let is_node_or_chain = self.is_node_or_chain_name(member);
         let group = &mut self.policy_groups[idx];
         if included {
-            if !group.members.iter().any(|m| m == member) {
+            group.excluded_members.retain(|m| m != member);
+            if !(group.include_all_nodes && is_node_or_chain)
+                && !group.members.iter().any(|m| m == member)
+            {
                 group.members.push(member.to_string());
+            }
+        } else if group.include_all_nodes && is_node_or_chain {
+            group.members.retain(|m| m != member);
+            if !group.excluded_members.iter().any(|m| m == member) {
+                group.excluded_members.push(member.to_string());
             }
         } else {
             group.members.retain(|m| m != member);
+            group.excluded_members.retain(|m| m != member);
         }
         self.regenerate(store)
     }
@@ -1373,16 +1588,58 @@ impl WorkspaceSession {
         included: bool,
     ) -> Result<(), String> {
         let idx = self.ensure_policy_group_spec(group_id)?;
+        let group_name = self.policy_groups[idx].name.clone();
+        let node_or_chain_names: HashSet<String> = self
+            .nodes
+            .iter()
+            .map(|n| n.name().to_string())
+            .chain(self.chains.iter().map(|c| c.name.clone()))
+            .collect();
+        let cycle_blocked: HashSet<&str> = if included {
+            members
+                .iter()
+                .filter(|m| m.as_str() == group_name || self.would_create_group_cycle(&group_name, m))
+                .map(String::as_str)
+                .collect()
+        } else {
+            HashSet::new()
+        };
         let group = &mut self.policy_groups[idx];
         if included {
+            let add_set: HashSet<&str> = members
+                .iter()
+                .filter(|m| !cycle_blocked.contains(m.as_str()))
+                .map(String::as_str)
+                .collect();
+            group
+                .excluded_members
+                .retain(|m| !add_set.contains(m.as_str()));
             for member in members {
-                if !group.members.iter().any(|m| m == member) {
+                if cycle_blocked.contains(member.as_str()) {
+                    continue;
+                }
+                if !(group.include_all_nodes && node_or_chain_names.contains(member))
+                    && !group.members.iter().any(|m| m == member)
+                {
                     group.members.push(member.clone());
                 }
             }
         } else {
             let remove_set: HashSet<&str> = members.iter().map(String::as_str).collect();
             group.members.retain(|m| !remove_set.contains(m.as_str()));
+            if group.include_all_nodes {
+                for member in members {
+                    if node_or_chain_names.contains(member)
+                        && !group.excluded_members.iter().any(|m| m == member)
+                    {
+                        group.excluded_members.push(member.clone());
+                    }
+                }
+            } else {
+                group
+                    .excluded_members
+                    .retain(|m| !remove_set.contains(m.as_str()));
+            }
         }
         self.regenerate(store)
     }
@@ -1433,8 +1690,10 @@ impl WorkspaceSession {
                     .policy_groups
                     .iter()
                     .any(|g| !g.removed && g.name == name)
+                || self.chains.iter().any(|c| c.name == name)
+                || self.nodes.iter().any(|n| n.name() == name)
             {
-                return Err(format!("分组名称「{name}」已存在"));
+                return Err(format!("分组名称「{name}」已存在或与节点名称冲突"));
             }
             self.custom_groups
                 .push(CustomGroupSpec::new(name.clone(), input.filter));
@@ -1490,6 +1749,26 @@ impl WorkspaceSession {
             }
             chain.hops = input.hops;
         }
+        if matches!(
+            name.as_str(),
+            "DIRECT" | "REJECT" | "REJECT-DROP" | "PASS" | "COMPATIBLE" | "GLOBAL"
+        ) || name.contains([',', '\n', '\r'])
+        {
+            return Err(format!("链式代理名称无效：{name}"));
+        }
+        let name_changed = input.original_name.as_deref() != Some(name.as_str());
+        if name_changed
+            && (self.chains.iter().any(|c| c.name == name)
+                || self.nodes.iter().any(|n| n.name() == name)
+                || self
+                    .policy_groups
+                    .iter()
+                    .any(|g| !g.removed && g.name == name)
+                || self.custom_groups.iter().any(|g| g.name == name)
+                || self.group_items().iter().any(|item| item.name == name))
+        {
+            return Err(format!("链式代理「{name}」已存在或与节点/策略组重名"));
+        }
         if let Some(orig) = input.original_name {
             let idx = self
                 .chains
@@ -1501,15 +1780,21 @@ impl WorkspaceSession {
                 snapshot.chains[idx] = chain;
                 retarget_snapshot(&mut snapshot, &orig, &name);
                 self.apply_snapshot_fields(snapshot);
+                let old_key = chain_order_key(&orig);
+                let new_key = chain_order_key(&name);
+                for key in &mut self.node_order {
+                    if *key == old_key {
+                        *key = new_key.clone();
+                    }
+                }
             } else {
                 self.chains[idx] = chain;
             }
         } else {
-            if self.chains.iter().any(|c| c.name == name) {
-                return Err(format!("链式代理「{name}」已存在"));
-            }
             self.chains.push(chain);
-            self.node_order.push(chain_order_key(&name));
+            if !self.node_order.is_empty() {
+                self.node_order.push(chain_order_key(&name));
+            }
         }
         self.regenerate(store)
     }
@@ -1540,6 +1825,9 @@ impl WorkspaceSession {
             .to_string();
         let mut snapshot = self.active_template_snapshot();
         snapshot.chains.remove(idx);
+        for group in &mut snapshot.policy_groups {
+            group.excluded_members.retain(|m| m != name);
+        }
         retarget_snapshot(&mut snapshot, name, &fallback);
         self.apply_snapshot_fields(snapshot);
         self.node_order.retain(|k| k != &chain_order_key(name));
